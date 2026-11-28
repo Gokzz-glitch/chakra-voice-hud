@@ -1,0 +1,10 @@
+node_modules
+.venv
+dist
+.git
+tests
+evidence
+server/model.zip
+server/vosk-model-small-en-in-0.4
+__pycache__
+*.log

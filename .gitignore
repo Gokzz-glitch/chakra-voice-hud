@@ -1,0 +1,12 @@
+node_modules/
+.venv/
+dist/
+__pycache__/
+*.log
+server/model.zip
+
+evidence/
+server/vosk-model-small-en-in-0.4/
+.env
+.env.*
+!.env.example

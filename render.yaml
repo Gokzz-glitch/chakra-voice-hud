@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: chakra-voice-hud
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
