@@ -12,7 +12,7 @@ const locales:Record<string,string>={"en-IN":"Indian English","ta-IN":"Tamil","h
 function App(){
  const [s,setS]=useState(()=>initial()), session=useRef(s);
  const [mode,setMode]=useState<Mode>("local"),[lang,setLang]=useState("en-IN"),[mic,setMic]=useState<Mic>("Off"),[msg,setMsg]=useState(""),[sound,setSound]=useState(true);
- const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[notes,setNotes]=useState(""),[step,setStep]=useState(0),[auto,setAuto]=useState(false),[selected,setSelected]=useState<number|null>(null);
+ const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[setupNote,setSetupNote]=useState(""),[reviewNote,setReviewNote]=useState(""),[step,setStep]=useState(0),[auto,setAuto]=useState(false),[selected,setSelected]=useState<number|null>(null);
  const [mediaReady,setMediaReady]=useState(false),[mediaError,setMediaError]=useState(""),[playError,setPlayError]=useState(""),[clock,setClock]=useState(0),[ann,setAnn]=useState<Annotations|null>(null);
  const video=useRef<HTMLVideoElement>(null),stopper=useRef<()=>void>(()=>{}),mutedUntil=useRef(0),speaking=useRef(false),onset=useRef<Frame|null>(null),gen=useRef(0),speechSeq=useRef(0);
  const [reading,setReading]=useState(false);
@@ -81,7 +81,7 @@ function App(){
  useEffect(()=>{const el=video.current;if(!el)return;if(s.phase==="Procedure"){void el.play().then(()=>setPlayError("")).catch(()=>setPlayError("Playback needs a staff gesture. Use Resume video."));}else el.pause();},[s.phase]);
  function replay(){if(step>=demoScript.length||!mediaReady)return;onset.current=frame();apply(demoScript[step]);setStep(step+1);}
  useEffect(()=>{if(!auto||mode!=="replay"||step>=demoScript.length||!mediaReady)return;const h=window.setTimeout(replay,step===0?400:4200);return ()=>clearTimeout(h);},[auto,mode,step,mediaReady]);
- function reset(idx=s.caseIndex){stopVoice();silence();mutedUntil.current=0;onset.current=null;publish(initial(idx));setNotes("");setMsg("");setStep(0);setAuto(false);setSelected(null);setClock(0);if(video.current)video.current.currentTime=0;}
+ function reset(idx=s.caseIndex){stopVoice();silence();mutedUntil.current=0;onset.current=null;publish(initial(idx));setSetupNote("");setReviewNote("");setMsg("");setStep(0);setAuto(false);setSelected(null);setClock(0);if(video.current)video.current.currentTime=0;}
  function choose(m:Mode){stopVoice();setMode(m);setMsg("");setStep(0);setAuto(false);}
  const active=s.phase==="Procedure",review=s.phase==="Review"||s.phase==="Closed";
  const marker=ann?.samples[Math.floor(clock*(ann?.fps||12))%(ann?.frames||1)]?.box;
@@ -113,13 +113,14 @@ function App(){
    {mode!=="replay"?<button className="primary" disabled={mic==="Connecting"||mic==="Listening"||!mediaReady} onClick={arm}>{mic==="Listening"?"Listening for start":mic==="Connecting"?"Connecting…":"Arm microphone"}</button>:<button className="primary" disabled={!mediaReady} onClick={()=>setAuto(true)}>Play guided demo</button>}
    {mode==="replay"&&<button className="subtle" disabled={!mediaReady} onClick={replay}>Step through demo</button>}
    {mic==="Listening"&&<button className="subtle" onClick={stopVoice}>Disarm microphone</button>}
-   <details><summary>Setup dictation</summary><label>Wispr Flow or typed setup note<textarea maxLength={400} placeholder="Synthetic case notes only" value={notes} onChange={e=>setNotes(e.target.value)}/></label></details></section>}
+   <details><summary>Setup dictation</summary><label>Wispr Flow or typed setup note<textarea maxLength={400} placeholder="Synthetic case notes only" value={setupNote} onChange={e=>setSetupNote(e.target.value)}/></label></details></section>}
   {s.phase!=="Setup"&&<section className="panel"><div className="eyebrow">{patient.id} / {patient.city}</div><h2>{active?"Current finding":"Case report"}</h2>
   {s.pending?<div className="finding"><img src={s.pending.image} alt="Pending original frame"/><div><small>Pending · {stamp(s.pending.time)}</small><h3>{s.pending.site||"Region needed"}</h3><strong>{s.pending.size===null?"Size needed":s.pending.size+" mm"}</strong></div><p>Original words: {s.pending.original}</p></div>:s.pendingNote?<p>Pending note · {s.pendingNote}</p>:active?<p className="intro">Say “Chakra, mark this frame” to start a finding.</p>:<p className="intro">{s.phase==="Closed"?"The synthetic report is locked.":"Read-back is ready. Say “Chakra, confirm close” or “Chakra, cancel.”"}</p>}
   <h3 className="divider">Confirmed findings <b>{s.findings.length}</b></h3>{s.findings.length?s.findings.map((f,i)=><div className="saved" key={i}><button className="thumb" aria-label={"Inspect bookmark "+(i+1)} onClick={()=>setSelected(selected===i?null:i)}><img src={f.image} alt="Original bookmarked frame"/></button><div><strong>{f.site} · {f.size} mm</strong><small>{stamp(f.time)} · confirmed</small></div>{selected===i&&<p>{f.original}<br/>{f.corrections.join(" · ")}</p>}</div>):<small>No confirmed findings yet.</small>}
-  {s.notes.map((n,i)=><p key={i}>Note · {n}</p>)}{notes&&<p>Setup note · {notes}</p>}
+  {s.notes.map((n,i)=><p key={i}>Note · {n}</p>)}{setupNote&&<p>Setup note · {setupNote}</p>}
+  {s.phase==="Closed"&&reviewNote&&<p>Staff review note · {reviewNote}</p>}
   {s.history&&<div className="history"><small>PRIOR PATHOLOGY</small><p>{patient.history}</p><small>{patient.source} · {patient.id}</small></div>}
-  {s.phase==="Review"&&<label>Staff review note · Wispr Flow<textarea value={notes} onChange={e=>setNotes(e.target.value)} aria-label="Staff review note"/></label>}{s.phase==="Closed"&&<button className="primary" onClick={()=>reset()}>Set up another case</button>}</section>}
+  {s.phase==="Review"&&<label>Staff review note · Wispr Flow<textarea maxLength={400} value={reviewNote} onChange={e=>setReviewNote(e.target.value)} aria-label="Staff review note"/></label>}{s.phase==="Closed"&&<button className="primary" onClick={()=>reset()}>Set up another case</button>}</section>}
   {mode==="replay"&&s.phase!=="Setup"&&s.phase!=="Closed"&&<section className="panel compact"><h3>Scripted replay</h3><p>{demoScript[step]||"Demo complete"}</p><button onClick={replay}>Next command</button> <button onClick={()=>setAuto(!auto)}>{auto?"Pause replay":"Play remaining"}</button></section>}
   <div className="case-foot"><span>Case context</span><b>{patient.name}</b><small>{patient.city} · synthetic patient</small></div></aside></div>
   <footer><span>CHAKRA · Research simulator</span><button onClick={()=>setDetails(!details)} aria-expanded={details}>Media credit & privacy</button></footer>
