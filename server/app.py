@@ -6,13 +6,38 @@ import subprocess
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import BoundedSemaphore
+from collections import deque
+from threading import BoundedSemaphore, Lock
+import time as _t
 from commands import decoder, recognize
+VOICE_ENGINE = os.getenv("VOICE_ENGINE", "vosk").strip().lower()
+try:
+    from commands import recognize_vosk, vosk_model
+    if VOICE_ENGINE == "vosk":
+        vosk_model()
+    VOSK_OK = True
+except Exception as _e:
+    VOSK_OK = False
+    print(f"Vosk unavailable, using PocketSphinx fallback: {_e}", flush=True)
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEECH_SLOTS = BoundedSemaphore(2)
 TTS = shutil.which("espeak-ng")
 SPEAKERS = BoundedSemaphore(2)
+_RATE_LOCK = Lock()
+_RATE_HITS = {}
+_RATE_MAX = 30
+_RATE_WINDOW = 10.0
+def _rate_ok(ip):
+    now = _t.monotonic()
+    with _RATE_LOCK:
+        dq = _RATE_HITS.setdefault(ip, deque())
+        while dq and now - dq[0] > _RATE_WINDOW:
+            dq.popleft()
+        if len(dq) >= _RATE_MAX:
+            return False
+        dq.append(now)
+        return True
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -37,6 +62,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_bytes(status, json.dumps(result).encode(), "application/json")
 
     def do_POST(self):
+        if not _rate_ok(self.client_address[0]):
+            self.respond(429, {"error": "Too many requests. Please slow down."})
+            return
         speech = self.path == "/api/recognize"
         if not speech and self.path != "/api/readback":
             self.respond(404, {"error": "Unknown route"})
@@ -66,7 +94,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.respond(503, {"error": "Voice service busy. Please repeat."})
                 return
             try:
-                self.respond(200, recognize(decoder(), data))
+                self.respond(200, recognize_vosk(data) if (VOSK_OK and VOICE_ENGINE == "vosk") else recognize(decoder(), data))
             finally:
                 SPEECH_SLOTS.release()
         elif not TTS or not SPEAKERS.acquire(blocking=False):

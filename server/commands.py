@@ -37,3 +37,29 @@ def recognize(engine, audio):
     if not words or words[0] != "chakra" or segments[0].start_frame > 50:
         return {"text": "", "uncertain": True}
     return {"text": " ".join(words), "uncertain": any(s.prob < .4 for s in segments)}
+
+
+# --- Vosk free-form Indian-English recognizer (local, offline, zero-key) ---
+import json as _json
+from pathlib import Path as _Path
+_VOSK_MODEL = None
+def vosk_model():
+    global _VOSK_MODEL
+    if _VOSK_MODEL is None:
+        from vosk import Model, SetLogLevel
+        SetLogLevel(-1)
+        _VOSK_MODEL = Model(str(_Path(__file__).resolve().parent / "vosk-model-small-en-in-0.4"))
+    return _VOSK_MODEL
+def recognize_vosk(audio):
+    from vosk import KaldiRecognizer
+    rec = KaldiRecognizer(vosk_model(), 16000)
+    rec.SetWords(True)
+    rec.AcceptWaveform(bytes(audio))
+    res = _json.loads(rec.FinalResult())
+    text = (res.get("text") or "").strip().lower()
+    toks = text.split()
+    if not toks or toks[0] != "chakra":
+        return {"text": "", "uncertain": True}
+    words = res.get("result") or []
+    uncertain = any(w.get("conf", 1.0) < 0.5 for w in words)
+    return {"text": text, "uncertain": uncertain}

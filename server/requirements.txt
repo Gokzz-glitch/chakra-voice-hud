@@ -1,1 +1,2 @@
 pocketsphinx==5.1.0
+vosk==0.3.45

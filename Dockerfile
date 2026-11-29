@@ -14,6 +14,7 @@ COPY server/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY NOTICE ./dist/NOTICE.txt
 COPY server/*.py ./server/
+COPY server/vosk-model-small-en-in-0.4 ./server/vosk-model-small-en-in-0.4
 COPY --from=build /app/dist ./dist
 ENV HOST=0.0.0.0 PORT=8080 PYTHONUNBUFFERED=1
 USER 65534:65534

@@ -28,7 +28,7 @@ A second fictional case has no prior pathology. Switching cases resets the sessi
 
 ## Input and output
 
-- Local speech uses PocketSphinx with an explicit CHAKRA pronunciation and a bounded command grammar. Local note dictation supports the example phrase “biopsy taken.” Browser voice can accept free-text notes and supports explicit language selection where available. Language selections and a few aliases do not constitute validated regional-language ASR.
+- Local speech runs fully offline with no API keys. By default it uses the bundled Vosk Indian-English model (vosk-model-small-en-in-0.4) for free-form recognition; set VOICE_ENGINE=pocketsphinx to use the PocketSphinx bounded command grammar instead (with an explicit CHAKRA pronunciation). If the Vosk model is unavailable, the server falls back to PocketSphinx automatically. Local note dictation supports the example phrase “biopsy taken.” Browser voice can accept free-text notes and supports explicit language selection where available. Language selections and a few aliases do not constitute validated regional-language ASR.
 - Browser synthesis uses an English device voice when available. The Docker host supplies eSpeak NG read-back if the device voice is missing or fails. Captions remain visible.
 - A focused note field accepts standard text insertion, including installed Wispr Flow dictation, in Setup or Review. Genuine Wispr Flow development use requires separate evidence.
 - The server receives bounded PCM segments and read-back text in memory. The app saves no raw audio or case records to disk. Closing or reloading the tab discards the session.
@@ -48,8 +48,8 @@ The final argument above uses cmd.exe syntax. In PowerShell use (Join-Path $env:
 
 ## Sources and structure
 
-src/session.ts owns intent normalization, pending and confirmed records, case isolation, review and closure. src/voice.ts handles capture and recovery. src/main.tsx renders the workspace and produces read-back. server/commands.py defines local speech vocabulary. server/app.py serves the compiled UI and the two bounded voice endpoints. public/idea-deck.html contains the printable deck.
+src/session.ts owns intent normalization, pending and confirmed records, case isolation, review and closure. src/voice.ts handles capture and recovery. src/main.tsx renders the workspace and produces read-back. server/commands.py defines the local recognizers (Vosk free-form plus the PocketSphinx bounded vocabulary). server/app.py serves the compiled UI and the two bounded voice endpoints. public/idea-deck.html contains the printable deck.
 
-The synthetic replay reuses CHAKRA Review Studio’s 8-second animated version of Polyp.jpeg by Stephen Holland, M.D. CHAKRA looped it to 30 seconds and reuses the saved annotation track. Image source: https://commons.wikimedia.org/wiki/File:Polyp.jpeg . License: https://creativecommons.org/licenses/by/2.5/ . Recognition library: https://github.com/cmusphinx/pocketsphinx . Read-back: https://github.com/espeak-ng/espeak-ng .
+The synthetic replay reuses CHAKRA Review Studio’s 8-second animated version of Polyp.jpeg by Stephen Holland, M.D. CHAKRA looped it to 30 seconds and reuses the saved annotation track. Image source: https://commons.wikimedia.org/wiki/File:Polyp.jpeg . License: https://creativecommons.org/licenses/by/2.5/ . Recognition libraries: https://github.com/cmusphinx/pocketsphinx and https://github.com/alphacep/vosk-api . Read-back: https://github.com/espeak-ng/espeak-ng .
 
-The Round 2 FAQ permits any working Compose setup. From a clean checkout, run docker compose up --build and open http://localhost:4183. The optional HUD_PORT setting changes the host port. No .env file or API keys are required. The seven-slide pitch deck is available at /idea-deck.html.
+The Round 2 FAQ permits any working Compose setup. From a clean checkout, run docker compose up --build and open http://localhost:4183. The optional HUD_PORT setting changes the host port. No .env file or API keys are required. The optional VOICE_ENGINE setting selects the local recognizer (vosk by default, or pocketsphinx). The seven-slide pitch deck is available at /idea-deck.html.
