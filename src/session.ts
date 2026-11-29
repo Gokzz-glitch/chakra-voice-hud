@@ -12,8 +12,23 @@ export function initial(caseIndex=0): Session {
   return {phase:"Setup",caseIndex,overlay:false,history:false,pending:null,findings:[],notes:[],pendingNote:"",reply:"Ready for setup.",log:[]};
 }
 const sizeWords: Record<string,number> = {one:1,two:2,three:3,four:4,five:5,six:6,aaru:6,aru:6,chhe:6,che:6,"ஆறு":6,"छह":6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};
+const scaleWords: Record<string,number> = {hundred:100,thousand:1000,lakh:100000,million:1000000,crore:10000000};
 function sizes(words:string) {
-  return [...new Set(words.split(" ").map(w=>/^\d+(?:\.\d+)?$/.test(w)?Number(w):sizeWords[w]).filter(n=>n>0 && n<=100))];
+  const toks=words.split(" "), nums:number[]=[];
+  const val=(w?:string)=>(w && /^\d+(?:\.\d+)?$/.test(w)?Number(w):w?sizeWords[w]:undefined);
+  for(let i=0;i<toks.length;i++){
+    let n=val(toks[i]);
+    if(n===undefined)continue;
+    const scale=scaleWords[toks[i+1]??""];
+    if(scale){
+      n*=scale;i++;
+      const hasAnd=toks[i+1]==="and";
+      const tail=val(toks[i+(hasAnd?2:1)]);
+      if(tail!==undefined && tail<scale){n+=tail;i+=hasAnd?2:1;}
+    }
+    if(n>0 && n<=100)nums.push(n);
+  }
+  return [...new Set(nums)];
 }
 const regions=["ascending colon","descending colon","transverse colon","sigmoid colon","rectum","cecum"];
 function siteOf(s:string){return regions.find(v=>s.includes(v))??"";}

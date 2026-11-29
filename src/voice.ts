@@ -17,7 +17,9 @@ export async function armBrowser(lang:string,e:Events):Promise<()=>void>{
 }
 export async function armLocal(e:Events):Promise<()=>void>{
   if(!navigator.mediaDevices?.getUserMedia)throw Error("Use localhost or HTTPS to enable the microphone.");
-  const health=await fetch("/api/health",{signal:AbortSignal.timeout(4500)});if(!health.ok||!(await health.json()).offlineVoice)throw Error("Local speech service unavailable.");
+  let health:Response;
+  try{health=await fetch("/api/health",{signal:AbortSignal.timeout(4500)});}catch{throw Error("Local speech service unavailable.");}
+  if(!health.ok||!(await health.json()).offlineVoice)throw Error("Local speech service unavailable.");
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
   let context:AudioContext|undefined;let stopped=false,busy=false;const abort=new AbortController();
   const stop=()=>{stopped=true;abort.abort();stream.getTracks().forEach(t=>{t.onended=null;t.stop();});if(context&&context.state!=="closed")void context.close().catch(()=>{});};

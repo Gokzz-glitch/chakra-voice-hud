@@ -25,9 +25,14 @@ def decoder():
     return engine
 
 def recognize(engine, audio):
+    raw = bytes(audio)
+    if len(raw) < 320:
+        return {"text": "", "uncertain": True}
     engine.start_utt()
-    engine.process_raw(audio, False, True)
-    engine.end_utt()
+    try:
+        engine.process_raw(raw, False, True)
+    finally:
+        engine.end_utt()
     hyp = engine.hyp()
     if hyp is None:
         return {"text": "", "uncertain": True}
@@ -50,16 +55,136 @@ def vosk_model():
         SetLogLevel(-1)
         _VOSK_MODEL = Model(str(_Path(__file__).resolve().parent / "vosk-model-small-en-in-0.4"))
     return _VOSK_MODEL
+
+_VOSK_PAYLOAD_GRAMMAR = _json.dumps([
+    "start procedure", "start case",
+    "overlay on", "overlay off",
+    "mark this frame", "capture frame",
+    "ascending colon", "descending colon", "transverse colon", "colon", "rectum",
+    "correct size", "correct size to", "size", "correct site", "site", "region",
+    "confirm finding", "cancel", "scratch that", "read back",
+    "check prior pathology", "check prior history", "check pathology", "check history",
+    "show history", "hide history",
+    "confirm note", "end procedure", "review case", "resume procedure", "confirm close",
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    "or", "and", "millimeters",
+    "[unk]",
+])
+
+_VOSK_OOV_KWS = (
+    ("cecum", 1e-5),
+    ("sigmoid", 1e-5),
+    ("bookmark", 1e-5),
+    ("pichla", 1e-5),
+    ("report dikhao", 1e-5),
+    ("aaru", 1e-5),
+    ("chhe", 1e-5),
+)
+
+_VOSK_NUMBERS = frozenset({
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+    "eighteen", "nineteen", "twenty",
+})
+
+
+def _kws_match(audio, phrase, threshold):
+    raw = bytes(audio)
+    if len(raw) < 320:
+        return []
+    eng = Decoder(lm=None, loglevel="ERROR", kws_threshold=threshold)
+    for word, phones in PRONUNCIATIONS.items():
+        if eng.lookup_word(word) is None:
+            eng.add_word(word, phones, False)
+    eng.add_keyphrase("kw", phrase)
+    eng.activate_search("kw")
+    eng.start_utt()
+    try:
+        eng.process_raw(raw, False, True)
+    finally:
+        eng.end_utt()
+    if eng.hyp() is None:
+        return []
+    return [s for s in eng.seg() if not s.word.startswith(("<", "["))]
+
+
 def recognize_vosk(audio):
     from vosk import KaldiRecognizer
-    rec = KaldiRecognizer(vosk_model(), 16000)
-    rec.SetWords(True)
-    rec.AcceptWaveform(bytes(audio))
-    res = _json.loads(rec.FinalResult())
-    text = (res.get("text") or "").strip().lower()
-    toks = text.split()
-    if not toks or toks[0] != "chakra":
+    raw = bytes(audio)
+    if len(raw) < 320:
         return {"text": "", "uncertain": True}
+    wake = _kws_match(raw, "chakra", 1e-10)
+    if not wake or wake[0].start_frame > 50:
+        return {"text": "", "uncertain": True}
+
+    sub = raw[wake[0].end_frame * 320:]
+    if len(sub) < 320:
+        return {"text": "", "uncertain": True}
+
+    note_payload = None
+    note_kw = _kws_match(raw, "chakra note", 1e-5)
+    if note_kw and note_kw[0].start_frame <= 50:
+        note_payload = raw[note_kw[0].end_frame * 320:]
+    else:
+        note_sub = _kws_match(sub, "note", 1e-5)
+        if note_sub and note_sub[0].start_frame <= 160:
+            confirm_sub = _kws_match(sub, "confirm", 1e-5)
+            if not confirm_sub or note_sub[0].start_frame < confirm_sub[0].start_frame:
+                pre_sub = sub[:note_sub[0].start_frame * 320]
+                if len(pre_sub) < 320:
+                    note_payload = sub[note_sub[0].end_frame * 320:]
+                else:
+                    pre_rec = KaldiRecognizer(vosk_model(), 16000, _VOSK_PAYLOAD_GRAMMAR)
+                    pre_rec.AcceptWaveform(pre_sub)
+                    pre_text = (_json.loads(pre_rec.FinalResult()).get("text") or "").strip()
+                    if not pre_text or pre_text == "[unk]":
+                        note_payload = sub[note_sub[0].end_frame * 320:]
+
+    if note_payload is not None:
+        if len(note_payload) < 320:
+            return {"text": "", "uncertain": True}
+        rec = KaldiRecognizer(vosk_model(), 16000)
+        rec.SetWords(True)
+        rec.AcceptWaveform(note_payload)
+        res = _json.loads(rec.FinalResult())
+        note_text = (res.get("text") or "").strip().lower()
+        words = res.get("result") or []
+        if not note_text:
+            return {"text": "", "uncertain": True}
+        uncertain = any(w.get("conf", 1.0) < 0.5 for w in words)
+        return {"text": f"chakra note {note_text}", "uncertain": uncertain}
+
+    for kw, thr in _VOSK_OOV_KWS:
+        if _kws_match(sub, kw, thr):
+            return recognize(decoder(), raw)
+
+    rec = KaldiRecognizer(vosk_model(), 16000, _VOSK_PAYLOAD_GRAMMAR)
+    rec.SetWords(True)
+    rec.AcceptWaveform(sub)
+    res = _json.loads(rec.FinalResult())
     words = res.get("result") or []
-    uncertain = any(w.get("conf", 1.0) < 0.5 for w in words)
-    return {"text": text, "uncertain": uncertain}
+    while words and words[0]["word"] == "[unk]":
+        words.pop(0)
+    if not words:
+        return {"text": "", "uncertain": True}
+    toks = [w["word"] for w in words]
+
+    missing_num = any(
+        toks[i] == "millimeters" and (i == 0 or toks[i - 1] not in _VOSK_NUMBERS)
+        for i in range(len(toks))
+    )
+    bad_show = any(
+        toks[i] == "show" and (i + 1 >= len(toks) or toks[i + 1] != "history")
+        for i in range(len(toks))
+    )
+    dangling_size = toks[-1] in ("size", "to", "or", "and")
+    if missing_num or bad_show or dangling_size:
+        ps_res = recognize(decoder(), raw)
+        ps_toks = ps_res["text"].split()
+        if "aaru" in ps_toks or "chhe" in ps_toks:
+            return ps_res
+        return {"text": f"chakra {' '.join(toks)}", "uncertain": True}
+
+    uncertain = ("[unk]" in toks) or any(w.get("conf", 1.0) < 0.5 for w in words)
+    return {"text": f"chakra {' '.join(toks)}", "uncertain": uncertain}

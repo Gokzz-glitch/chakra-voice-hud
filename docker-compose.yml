@@ -4,5 +4,6 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: "8080"
+      VOICE_ENGINE: ${VOICE_ENGINE:-vosk}
     ports:
       - "127.0.0.1:${HUD_PORT:-4183}:8080"

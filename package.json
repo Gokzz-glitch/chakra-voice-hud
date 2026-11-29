@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types --test tests/session.test.mjs"
+    "test": "node --experimental-strip-types --test tests/session.test.mjs tests/voice.unit.test.mjs",
+    "test:py": ".venv\\Scripts\\python.exe -m pytest tests/test_engines.py tests/test_api.py",
+    "test:ui": ".venv\\Scripts\\python.exe -m pytest tests/test_ui_playwright.py tests/test_e2e.py",
+    "test:docker": ".venv\\Scripts\\python.exe -m pytest tests/test_deploy_docker.py",
+    "test:all": ".venv\\Scripts\\python.exe tests/run_qa.py"
   },
   "dependencies": {
     "react": "^19.2.0",
