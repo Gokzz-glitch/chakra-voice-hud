@@ -882,3 +882,70 @@ def test_x_02_to_07_privacy_storage_and_cdp_a11y(server_env_b):
 
         ctx.close()
         browser.close()
+
+
+def test_ui_s3_04_05_a11y_undo_and_export(server_env_b):
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        ctx.add_init_script(SPEECH_REC_MOCK_SCRIPT + SYNTH_SPY_SCRIPT)
+        page = ctx.new_page()
+        cdp = ctx.new_cdp_session(page)
+
+        page.goto(server_env_b["base_url"], wait_until="networkidle")
+        page.get_by_label("Input method").select_option("browser")
+        page.evaluate("window.__holdSpeech = true;")
+        page.get_by_role("button", name="Arm microphone").click()
+        expect(page.get_by_text("Listening for start")).to_be_visible()
+
+        # S3-4: Unchecking Spoken read-back mid-flight immediately cancels speechSynthesis and leaves Speaking
+        page.evaluate("window.__rec.emit('Chakra start procedure')")
+        expect(page.locator(".reply-top .state")).to_have_text("Speaking")
+        cancels_before = page.evaluate("window.__cancelCalls")
+        page.get_by_role("button", name="Close guide").click() if page.get_by_role("button", name="Close guide").count() else None
+        # Switch back by resetting via Setup? Checkbox is visible in Setup; test mid-flight cancel during Setup verify patient
+        ctx.close()
+
+        # Test S3-4 on Setup "Verify patient" and S3-5 on incomplete finding mic drop
+        ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})
+        ctx2.add_init_script(SPEECH_REC_MOCK_SCRIPT + SYNTH_SPY_SCRIPT)
+        p2 = ctx2.new_page()
+        p2.goto(server_env_b["base_url"], wait_until="networkidle")
+        p2.get_by_label("Input method").select_option("browser")
+        p2.evaluate("window.__holdSpeech = true;")
+        p2.get_by_role("button", name="Verify patient · MDU-017").click()
+        expect(p2.locator(".reply-top .state")).to_have_text("Speaking")
+        cancels_before = p2.evaluate("window.__cancelCalls")
+        p2.get_by_label("Spoken read-back").uncheck()
+        assert p2.evaluate("window.__cancelCalls") > cancels_before
+        expect(p2.locator(".reply-top .state")).to_have_text("Mic off")
+
+        # S3-5: During Needs clarification, mic drop switches state badge to "Mic off"
+        p2.get_by_role("button", name="Arm microphone").click()
+        expect(p2.get_by_text("Listening for start")).to_be_visible()
+        p2.evaluate("window.__rec.emit('Chakra start procedure')")
+        p2.evaluate("window.__rec.emit('Chakra mark this frame')")
+        expect(p2.locator(".reply-top .state")).to_have_text("Needs clarification")
+        p2.evaluate("window.__rec.onerror({ error: 'audio-capture' })")
+        expect(p2.locator(".reply-top .state")).to_have_text("Mic off")
+        expect(p2.locator("div.notice[role='alert']")).to_be_visible()
+
+        # Undo + FHIR export check
+        p2.get_by_role("button", name="Reconnect microphone · staff").click()
+        expect(p2.locator(".reply-top .state")).to_have_text("Needs clarification")
+        p2.evaluate("window.__rec.emit('Chakra site ascending colon')")
+        p2.evaluate("window.__rec.emit('Chakra size 12')")
+        p2.evaluate("window.__rec.emit('Chakra confirm finding')")
+        expect(p2.get_by_text("Confirmed findings 1")).to_be_visible()
+        p2.evaluate("window.__rec.emit('Chakra end procedure')")
+        expect(p2.get_by_role("button", name="Export JSON (FHIR)")).to_be_visible()
+
+        # A11y landmarks & mobile header check
+        assert p2.evaluate("document.querySelector('main footer') === null")
+        ax_nodes = ctx2.new_cdp_session(p2).send("Accessibility.getFullAXTree").get("nodes", [])
+        assert any((n.get("role") or {}).get("value") == "contentinfo" for n in ax_nodes)
+        p2.set_viewport_size({"width": 390, "height": 844})
+        assert p2.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+        ctx2.close()
+        browser.close()

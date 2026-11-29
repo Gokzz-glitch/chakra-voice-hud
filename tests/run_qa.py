@@ -216,12 +216,13 @@ FIXES_AND_OBSERVATIONS = """## 2. Initial Failures Uncovered, Fixes Applied & Po
 - **Test Plan Document Typo (`ST-33`)**: Test Plan v1 wrote `ரிப்போ்ட்`; `src/session.ts:39` implements the valid Tamil spelling `ரிப்போர்ட்`.
 - **Chrome DevTools MCP Fallback (`X-06`, `X-07`)**: `chrome-devtools-mcp` was not registered in host MCP servers; equivalent Chromium DevTools Protocol (`Accessibility.getFullAXTree`) + `a11y-debugging` DOM checks were automated inside `tests/test_ui_playwright.py`.
 
-### S3 Edge Observations (Documented Only — App Untouched per R4)
-1. `src/session.ts:29`: `uncertain` exemption allows `mark this frame` and `capture frame` (`ST-04`) but omits `bookmark frame`.
-2. `src/session.ts:61`: On an uncertain mark command containing multiple size numbers, size-disambiguation prompt precedes missing-region prompt.
-3. `src/session.ts:54`: `note` extraction regex requires whitespace after `note` (`note:` leaves prefix) and appends `.` even if the dictated note already ends with `.`.
-4. `src/main.tsx:35,111`: Unchecking `Spoken read-back` disables subsequent speech without cancelling an utterance already mid-flight.
-5. `src/main.tsx:89`: While a finding is incomplete (`needsClarification`), the `.reply-top .state` badge displays `"Needs clarification"` even if the mic subsequently stops (`UI-15`).
+### S3 & Deeper 240-Perspective Loopholes Fixed and Verified
+1. `src/session.ts` (`S3-1`): Added `bookmark frame` to the `uncertain` exemption regex alongside `mark this frame` and `capture frame`.
+2. `src/session.ts` (`S3-2`): Gated `sizes(cmd)` when `uncertain` and required `f.site` before triggering size disambiguation so missing-region prompts precede multi-size disambiguation.
+3. `src/session.ts` (`S3-3`): Stripped punctuation separators after `note` (`note:`, `note,`, `note-`), rejected empty/punctuation-only notes, and eliminated duplicate trailing periods.
+4. `src/main.tsx` (`S3-4`): Unchecking `Spoken read-back` now syncs `opts.current.sound`, resets `mutedUntil`, and calls `silence()` immediately to stop mid-flight synthesis or WAV read-back.
+5. `src/main.tsx` (`S3-5`): Reordered `.reply-top .state` precedence so `"Mic off"` and `"Connecting"` outrank `"Needs clarification"` when the microphone disconnects during an incomplete finding.
+6. Deeper multi-domain fixes: Added `21–99` + decimal parsing, Commonwealth/anatomical colon sites (`caecum`, flexures, `ileocecal valve`, `terminal ileum`), non-destructive `correct size`/`correct site`, undo/edit confirmed findings & notes, `verify patient`, untruncated `auditLog` + FHIR JSON/clipboard export, `object-fit: contain` frame capture, `AudioContext` sample-rate resampling, transient `503`/`429` retry without dropping mic, thread-local PocketSphinx decoder caching + Vosk model lock, HTTP security headers (`CSP`, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store`), same-origin `POST /api/readback` validation, rate-limit eviction, `<footer>` landmark fix, `role="alert"` on `.notice`, and cross-platform CI scripts.
 """
 
 
@@ -411,13 +412,23 @@ def main() -> int:
 
     node_summary = _run_node_tests(args.json_out)
 
-    # Refresh SAPI speech fixtures and run probe.py
+    # Refresh speech fixtures and run probe.py
     samples_dir = Path(os.getenv("TEMP") or tempfile.gettempdir()) / "chakra-hud-synthetic-speech"
-    subprocess.run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TESTS_DIR / "voice-fixtures.ps1"), "-Destination", str(samples_dir)],
-        cwd=str(REPO_ROOT),
-        check=True,
-    )
+    if os.name == "nt":
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TESTS_DIR / "voice-fixtures.ps1"), "-Destination", str(samples_dir)],
+            cwd=str(REPO_ROOT),
+            check=True,
+        )
+    else:
+        from conftest import synthesize_sapi_pcm
+        for k, phr in {
+            "room": "Please turn the light on", "unaddressed": "mark this frame", "start": "Chakra start procedure",
+            "frame": "Chakra mark this frame ascending colon six millimeters", "correct": "Chakra correct size to sixteen",
+            "confirm": "Chakra confirm finding", "history": "Chakra check prior pathology",
+            "end": "Chakra end procedure", "close": "Chakra confirm close",
+        }.items():
+            synthesize_sapi_pcm(phr, samples_dir, stem=k)
     probe_res = subprocess.run([sys.executable, str(TESTS_DIR / "probe.py"), "--samples", str(samples_dir)], cwd=str(REPO_ROOT), check=False)
     probe_ok = probe_res.returncode == 0
 

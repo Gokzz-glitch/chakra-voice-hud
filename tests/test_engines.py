@@ -304,3 +304,35 @@ def test_eng_08_pcm_format_compatibility(pcm_fixtures):
         assert res_p_bytes == res_p_ba
         assert res_v_bytes["text"].startswith("chakra ")
         assert res_p_bytes["text"].startswith("chakra ")
+
+
+def test_eng_decoder_cache_and_concurrency(pcm_fixtures):
+    """Cached PocketSphinx JSGF/KWS decoders reuse instances per thread and are thread-safe under concurrency."""
+    import threading
+
+    d1 = commands.decoder()
+    d2 = commands.decoder()
+    assert d1 is d2
+    assert commands.vosk_model() is commands.vosk_model()
+
+    start_pcm = pcm_fixtures["start"].read_bytes()
+    results = []
+    errors = []
+    barrier = threading.Barrier(4)
+
+    def worker(idx: int):
+        try:
+            barrier.wait(timeout=10)
+            res = commands.recognize_vosk(start_pcm) if idx % 2 == 0 else commands.recognize(commands.decoder(), start_pcm)
+            results.append(res)
+        except Exception as exc:
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=20)
+    assert errors == []
+    assert len(results) == 4
+    assert all(r == {"text": "chakra start procedure", "uncertain": False} for r in results)

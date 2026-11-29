@@ -11,6 +11,7 @@ import requests
 from playwright.sync_api import expect, sync_playwright
 
 from conftest import REPO_ROOT, TESTS_DIR, build_fake_mic_wav, make_noise, mix_noise, synthesize_sapi_pcm
+from test_ui_playwright import SPEECH_REC_MOCK_SCRIPT, SYNTH_SPY_SCRIPT
 
 FAKE_MIC_ARGS = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
 
@@ -223,3 +224,42 @@ def test_e2e_04_local_engine_swap_vosk_pocketsphinx(server_env_b, server_env_c, 
     )
     assert r_b.status_code == 200 and r_b.json() == {"text": "chakra start procedure", "uncertain": False}
     assert r_c.status_code == 200 and r_c.json() == {"text": "chakra start procedure", "uncertain": False}
+
+
+def test_e2e_05_hardened_recovery_and_export(server_env_b, pcm_fixtures, tmp_path):
+    """End-to-end hardened workflow: uncertain bookmark, mic drop state precedence, undo, and review export."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=FAKE_MIC_ARGS + ["--autoplay-policy=no-user-gesture-required"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 800})
+        ctx.add_init_script(SPEECH_REC_MOCK_SCRIPT + SYNTH_SPY_SCRIPT)
+        page = ctx.new_page()
+        page.goto(server_env_b["base_url"], wait_until="networkidle")
+        page.get_by_label("Input method").select_option("browser")
+        page.get_by_label("Spoken read-back").uncheck()
+        page.get_by_role("button", name="Arm microphone").click()
+        expect(page.get_by_text("Listening for start")).to_be_visible()
+
+        page.evaluate("window.__rec.emit('Chakra start procedure')")
+        page.evaluate("window.__rec.emit('Chakra bookmark frame ascending colon six', 0.35)")
+        expect(page.locator(".reply-top .state")).to_have_text("Needs clarification")
+        page.evaluate("window.__rec.onerror({ error: 'network' })")
+        expect(page.locator(".reply-top .state")).to_have_text("Mic off")
+        page.get_by_role("button", name="Reconnect microphone · staff").click()
+        page.evaluate("window.__rec.emit('Chakra site caecum')")
+        page.evaluate("window.__rec.emit('Chakra size six point five')")
+        page.evaluate("window.__rec.emit('Chakra confirm finding')")
+        expect(page.locator(".saved strong")).to_have_text("cecum · 6.5 mm")
+        page.evaluate("window.__rec.emit('Chakra note: biopsy clear.')")
+        expect(page.locator('p[role="status"]')).to_have_text("biopsy clear. Say Chakra, confirm note.")
+        page.evaluate("window.__rec.emit('Chakra confirm note')")
+        page.evaluate("window.__rec.emit('Chakra end procedure')")
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Export JSON (FHIR)").click()
+        dl_path = tmp_path / dl.value.suggested_filename
+        dl.value.save_as(str(dl_path))
+        exported = json.loads(dl_path.read_text(encoding="utf-8"))
+        assert exported["resourceType"] == "Bundle"
+        assert exported["findings"][0]["site"] == "cecum"
+        assert exported["findings"][0]["sizeMm"] == 6.5
+        ctx.close()
+        browser.close()

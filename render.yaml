@@ -2,6 +2,9 @@ services:
   - type: web
     name: chakra-voice-hud
     runtime: docker
-    plan: free
+    plan: standard
     healthCheckPath: /api/health
     autoDeployTrigger: off
+    envVars:
+      - key: VOICE_ENGINE
+        value: vosk

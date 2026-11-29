@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cases, command, demoScript, initial, report, stamp } from '../src/session.ts';
+import { cases, command, demoScript, exportBundle, initial, report, stamp } from '../src/session.ts';
 
 const original = { time: 6.25, image: 'frame-75' };
 const later = { time: 18, image: 'frame-216' };
@@ -384,4 +384,130 @@ test('Guided demoScript completes full session end-to-end', () => {
   assert.equal(s.findings.length, 1);
   assert.equal(s.findings[0].size, 16);
   assert.deepEqual(s.notes, ['biopsy taken']);
+});
+
+test('[M1-S3-01] Uncertain bookmark frame creates empty pending finding and asks region', () => {
+  const s = say(start(), 'bookmark frame ascending colon 6', original, true);
+  assert.ok(s.pending);
+  assert.equal(s.pending.site, '');
+  assert.equal(s.pending.size, null);
+  assert.match(s.reply, /Which colon region/);
+});
+
+test('[M1-S3-02] Uncertain or missing-site multi-size mark prompts region before size disambiguation', () => {
+  const sUncertain = say(start(), 'mark this frame, 6 or 16', original, true);
+  assert.ok(sUncertain.pending);
+  assert.equal(sUncertain.pending.site, '');
+  assert.equal(sUncertain.pending.size, null);
+  assert.match(sUncertain.reply, /Which colon region/);
+
+  const sNoSite = say(start(), 'mark this frame, 6 or 16', original, false);
+  assert.ok(sNoSite.pending);
+  assert.equal(sNoSite.pending.site, '');
+  assert.equal(sNoSite.pending.size, null);
+  assert.match(sNoSite.reply, /Which colon region/);
+});
+
+test('[M1-S3-03] Note strips separators, avoids double punctuation, and rejects empty notes', () => {
+  const s1 = say(start(), 'note: biopsy taken');
+  assert.equal(s1.pendingNote, 'biopsy taken');
+  assert.equal(s1.reply, 'biopsy taken. Say Chakra, confirm note.');
+
+  const s2 = say(start(), 'note, polyp excised.');
+  assert.equal(s2.pendingNote, 'polyp excised.');
+  assert.equal(s2.reply, 'polyp excised. Say Chakra, confirm note.');
+
+  const s3 = say(start(), 'note- margin clear!');
+  assert.equal(s3.pendingNote, 'margin clear!');
+  assert.equal(s3.reply, 'margin clear! Say Chakra, confirm note.');
+
+  const s4 = say(start(), 'note: note on cecum');
+  assert.equal(s4.pendingNote, 'note on cecum');
+
+  for (const emptyNote of ['note:', 'note: .', 'note   ']) {
+    const sBad = say(start(), emptyNote);
+    assert.equal(sBad.pendingNote, '');
+    assert.equal(sBad.reply, 'Please repeat the note after Chakra, note.');
+  }
+});
+
+test('[M1-COR-01] Invalid or ambiguous corrections preserve valid pending site/size', () => {
+  let s = say(start(), 'mark this frame, ascending colon, six millimetres', original);
+  const sBadSize = say(s, 'correct size to unclear words');
+  assert.equal(sBadSize.pending?.size, 6);
+  assert.match(sBadSize.reply, /Please repeat the size/);
+
+  const sTwoSizes = say(s, 'correct size to 6 or 16');
+  assert.equal(sTwoSizes.pending?.size, 6);
+  assert.equal(sTwoSizes.reply, 'Which size did you mean? Say Chakra, size, then one number.');
+
+  const sBadSite = say(s, 'correct site to stomach');
+  assert.equal(sBadSite.pending?.site, 'ascending colon');
+  assert.match(sBadSite.reply, /Which colon region/);
+});
+
+test('[M1-NUM-01] Compound numbers 21-99 parse accurately while out-of-range stays null', () => {
+  assert.equal(say(start(), 'mark this frame, cecum, twenty five millimetres', original).pending?.size, 25);
+  assert.equal(say(start(), 'mark this frame, cecum, thirty two millimetres', original).pending?.size, 32);
+  assert.equal(say(start(), 'mark this frame, cecum, ninety nine', original).pending?.size, 99);
+  assert.equal(say(start(), 'mark this frame, cecum, two hundred and five', original).pending?.size, null);
+});
+
+test('[M1-DEC-01] Spoken decimals parse as single number and disambiguate when multiple', () => {
+  assert.equal(say(start(), 'mark this frame, cecum, six point five millimetres', original).pending?.size, 6.5);
+  assert.equal(say(start(), 'mark this frame, cecum, zero point five', original).pending?.size, 0.5);
+  const sAmb = say(start(), 'mark this frame, cecum, six point five or eight', original);
+  assert.equal(sAmb.pending?.size, null);
+  assert.equal(sAmb.reply, 'Which size did you mean? Say Chakra, size, then one number.');
+});
+
+test('[M1-ANAT-01] Extended colon anatomy sites and Commonwealth caecum alias work in utterance order', () => {
+  for (const [spoken, expected] of [
+    ['caecum', 'cecum'],
+    ['hepatic flexure', 'hepatic flexure'],
+    ['splenic flexure', 'splenic flexure'],
+    ['ileocecal valve', 'ileocecal valve'],
+    ['terminal ileum', 'terminal ileum'],
+    ['ascending colon no sigmoid colon', 'sigmoid colon'],
+  ]) {
+    const s = say(start(), `mark this frame, ${spoken}, 5 mm`, original);
+    assert.equal(s.pending?.site, expected);
+  }
+});
+
+test('[M1-PAT-01][M1-UNDO-01][M1-PROV-01][M1-EXP-01] Verify patient, undo/edit, untruncated auditLog, and FHIR export', () => {
+  let s = say(initial(0), 'verify patient');
+  assert.equal(s.patientVerified, true);
+  assert.match(s.reply, /Ravi Kumar.*MDU-017/);
+
+  s = say(s, 'start procedure');
+  s = say(s, 'mark this frame, cecum, 8 mm', { ...original, captureMode: 'Local voice', imageHash: 'fnv1a:1234abcd' });
+  s = say(s, 'confirm finding');
+  assert.equal(s.findings.length, 1);
+
+  s = say(s, 'edit last finding');
+  assert.equal(s.findings.length, 0);
+  assert.equal(s.pending?.site, 'cecum');
+  s = say(s, 'confirm finding');
+  assert.equal(s.findings.length, 1);
+
+  s = say(s, 'undo last finding');
+  assert.equal(s.findings.length, 0);
+  assert.equal(s.reply, 'Last confirmed finding removed.');
+
+  s = say(s, 'note: margin clear');
+  s = say(s, 'confirm note');
+  s = say(s, 'undo last note');
+  assert.equal(s.notes.length, 0);
+
+  for (let i = 0; i < 45; i++) s = say(s, i % 2 ? 'overlay off' : 'overlay on');
+  assert.equal(s.log.length, 40);
+  assert.ok(s.auditLog.length > 45);
+  assert.equal(s.auditLog[1].text, 'Chakra, start procedure');
+
+  const bundle = exportBundle(s, { setupNote: 'fasting', mode: 'Local voice' });
+  assert.equal(bundle.resourceType, 'Bundle');
+  assert.equal(bundle.patient.id, 'MDU-017');
+  assert.equal(bundle.patientVerified, true);
+  assert.equal(bundle.transcript.length, s.auditLog.length);
 });

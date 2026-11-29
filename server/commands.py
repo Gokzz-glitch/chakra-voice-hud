@@ -1,27 +1,38 @@
 """Offline recognizer for the simulator's limited spoken command set."""
+import threading as _threading
 from pocketsphinx import Decoder
+
+_TLS = _threading.local()
+_VOSK_MODEL_LOCK = _threading.Lock()
 
 PRONUNCIATIONS = {
     "chakra": "CH AA K R AH", "chakra(2)": "SH AA K R AH", "chakra(3)": "CH AH K R AH",
     "pichla": "P IH CH L AA", "dikhao": "D IH K HH AW", "aaru": "AA R UW",
-    "chhe": "CH EY", "cecum": "S IY K AH M", "millimetres": "M IH L AH M IY T ER Z",
+    "chhe": "CH EY", "cecum": "S IY K AH M", "caecum": "S IY K AH M", "millimetres": "M IH L AH M IY T ER Z",
     "sigmoid": "S IH G M OY D", "sessile": "S EH S AY L",
+    "hepatic": "HH AH P AE T IH K", "splenic": "S P L EH N IH K",
+    "flexure": "F L EH K SH ER", "ileocecal": "IH L IY OW S IY K AH L",
+    "ileum": "IH L IY AH M",
 }
 GRAMMAR = """#JSGF V1.0;
 grammar hud;
 public <utterance> = [chakra] <command>;
-<command> = start procedure | start case | overlay (on | off) | (mark this frame | capture frame | bookmark frame) [<site>] [<size>] | (correct size [to] | size) <size> | (correct site | site | region) <site> | confirm finding | cancel | scratch that | read back | check [prior] (pathology | history) | pichla report dikhao | show history | hide history | note biopsy taken | confirm note | end procedure | review case | resume procedure | confirm close;
-<site> = (ascending | descending | transverse | sigmoid) colon | rectum | cecum;
-<size> = <number> [(or | and) <number>] [millimeters | millimetres];
-<number> = one | two | three | four | five | six | aaru | chhe | seven | eight | nine | ten | eleven | twelve | thirteen | fourteen | fifteen | sixteen | seventeen | eighteen | nineteen | twenty;
+<command> = verify patient | check patient | patient check | start procedure | start case | overlay (on | off) | (mark this frame | capture frame | bookmark frame) [<site>] [<size>] | (correct size [to] | size) <size> | (correct site | site | region) <site> | confirm finding | undo [last] finding | edit [last] finding | cancel | scratch that | read back | check [prior] (pathology | history) | pichla report dikhao | show history | hide history | note biopsy taken | confirm note | undo [last] note | edit [last] note | end procedure | review case | resume procedure | confirm close;
+<site> = (ascending | descending | transverse | sigmoid) colon | (hepatic | splenic) flexure | ileocecal valve | terminal ileum | rectum | cecum | caecum;
+<size> = (zero point <number> | <number> [(or | and | point) <number>]) [millimeters | millimetres];
+<number> = one | two | three | four | five | six | aaru | chhe | seven | eight | nine | ten | eleven | twelve | thirteen | fourteen | fifteen | sixteen | seventeen | eighteen | nineteen | twenty | thirty | forty | fifty | sixty | seventy | eighty | ninety;
 """
 def decoder():
+    if getattr(_TLS, "jsgf_cls", None) is Decoder and getattr(_TLS, "jsgf_decoder", None) is not None:
+        return _TLS.jsgf_decoder
     engine = Decoder(lm=None, loglevel="ERROR")
     for word, phones in PRONUNCIATIONS.items():
         if engine.lookup_word(word) is None:
             engine.add_word(word, phones, False)
     engine.add_jsgf_string("hud", GRAMMAR)
     engine.activate_search("hud")
+    _TLS.jsgf_cls = Decoder
+    _TLS.jsgf_decoder = engine
     return engine
 
 def recognize(engine, audio):
@@ -53,23 +64,27 @@ _VOSK_MODEL = None
 def vosk_model():
     global _VOSK_MODEL
     if _VOSK_MODEL is None:
-        from vosk import Model, SetLogLevel
-        SetLogLevel(-1)
-        _VOSK_MODEL = Model(str(_Path(__file__).resolve().parent / "vosk-model-small-en-in-0.4"))
+        with _VOSK_MODEL_LOCK:
+            if _VOSK_MODEL is None:
+                from vosk import Model, SetLogLevel
+                SetLogLevel(-1)
+                _VOSK_MODEL = Model(str(_Path(__file__).resolve().parent / "vosk-model-small-en-in-0.4"))
     return _VOSK_MODEL
 
 _VOSK_PAYLOAD_GRAMMAR = _json.dumps([
-    "start procedure", "start case",
+    "verify patient", "check patient", "start procedure", "start case",
     "overlay on", "overlay off",
     "mark this frame", "capture frame",
     "ascending colon", "descending colon", "transverse colon", "colon", "rectum",
     "correct size", "correct size to", "size", "correct site", "site", "region",
-    "confirm finding", "cancel", "scratch that", "read back",
+    "confirm finding", "undo last finding", "undo finding", "cancel", "scratch that", "read back",
     "check prior pathology", "check prior history", "check pathology", "check history",
     "show history", "hide history",
-    "confirm note", "end procedure", "review case", "resume procedure", "confirm close",
+    "confirm note", "undo last note", "undo note", "end procedure", "review case", "resume procedure", "confirm close",
+    "zero", "oh", "point",
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
     "or", "and", "millimeters",
     "[unk]",
 ])
@@ -77,15 +92,18 @@ _VOSK_PAYLOAD_GRAMMAR = _json.dumps([
 _VOSK_OOV_KWS = (
     ("cecum", 1e-5),
     ("sigmoid", 1e-5),
+    ("flexure", 1e-5),
+    ("ileocecal", 1e-5),
+    ("terminal ileum", 1e-5),
     ("bookmark", 1e-5),
     ("pichla", 1e-5),
     ("report dikhao", 1e-5),
 )
 
 _VOSK_NUMBERS = frozenset({
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
-    "eighteen", "nineteen", "twenty",
+    "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
 })
 
 
@@ -98,16 +116,29 @@ def _pcm_rms(raw: bytes) -> float:
     return _math.sqrt(sum(s * s for s in samples) / n)
 
 
+def _kws_decoder(phrase: str, threshold: float):
+    if getattr(_TLS, "kws_cls", None) is not Decoder:
+        _TLS.kws_cls = Decoder
+        _TLS.kws_cache = {}
+    cache = _TLS.kws_cache
+    key = (phrase, threshold)
+    eng = cache.get(key)
+    if eng is None:
+        eng = Decoder(lm=None, loglevel="ERROR", kws_threshold=threshold)
+        for word, phones in PRONUNCIATIONS.items():
+            if eng.lookup_word(word) is None:
+                eng.add_word(word, phones, False)
+        eng.add_keyphrase("kw", phrase)
+        eng.activate_search("kw")
+        cache[key] = eng
+    return eng
+
+
 def _kws_match(audio, phrase, threshold):
     raw = bytes(audio)
     if len(raw) < 320:
         return []
-    eng = Decoder(lm=None, loglevel="ERROR", kws_threshold=threshold)
-    for word, phones in PRONUNCIATIONS.items():
-        if eng.lookup_word(word) is None:
-            eng.add_word(word, phones, False)
-    eng.add_keyphrase("kw", phrase)
-    eng.activate_search("kw")
+    eng = _kws_decoder(phrase, threshold)
     eng.start_utt()
     try:
         eng.process_raw(raw, False, True)

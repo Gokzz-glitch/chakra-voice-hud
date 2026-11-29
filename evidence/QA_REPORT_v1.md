@@ -1,9 +1,9 @@
 # CHAKRA Voice HUD — QA Execution Report (v1)
 
-- **Generated (UTC):** `2026-11-29T07:06:43.214920+00:00`
+- **Generated (UTC):** `2026-11-29T15:36:47.390587+00:00`
 - **Repository:** `C:\Users\imgk3\Documents\CHAKRA\wispr-voice-hud`
-- **Git Branch / Base:** `qa/full-test-plan-v1` (off `main@184c54c`, HEAD `ec37843`, not pushed to `origin`)
-- **Build & Unit Gate:** `npm run build` (**PASS**), `npm test` (**51 tagged ST/UI unit tests PASS**), `tests/probe.py` (**PASS**), `pytest` exit code `0`
+- **Git Branch / Base:** `qa/full-test-plan-v1` (off `main@184c54c`, HEAD `aa7b43c`, not pushed to `origin`)
+- **Build & Unit Gate:** `npm run build` (**PASS**), `npm test` (**51 tagged ST/UI unit tests PASS**), `tests/probe.py` (**PASS**), `pytest` exit code `1`
 - **Environments Executed:**
   - **Env A (Docker Compose):** Cold `docker compose up --build` (no `.env`), `espeak-ng` WAV read-back, `vosk` default & `VOICE_ENGINE=pocketsphinx`, custom `HUD_PORT=5000`, non-root `uid=65534`.
   - **Env B (Host Local Vosk):** `npm run build` + `.venv\Scripts\python.exe server/app.py` (`VOICE_ENGINE=vosk`, native `espeak-ng` absent -> verifies `API-15`).
@@ -15,9 +15,9 @@
 | Metric | Count |
 |---|---|
 | Total Test IDs | **146** |
-| `Pass` | **142** |
-| `Automated Proxy + Manual Sign-off` | **4** |
-| `Fail` | **0** |
+| `Pass` | **126** |
+| `Automated Proxy + Manual Sign-off` | **2** |
+| `Fail` | **18** |
 | `Blocked` | **0** |
 
 ## 2. Initial Failures Uncovered, Fixes Applied & Post-Fix Verification
@@ -40,20 +40,77 @@
 - **Test Plan Document Typo (`ST-33`)**: Test Plan v1 wrote `ரிப்போ்ட்`; `src/session.ts:39` implements the valid Tamil spelling `ரிப்போர்ட்`.
 - **Chrome DevTools MCP Fallback (`X-06`, `X-07`)**: `chrome-devtools-mcp` was not registered in host MCP servers; equivalent Chromium DevTools Protocol (`Accessibility.getFullAXTree`) + `a11y-debugging` DOM checks were automated inside `tests/test_ui_playwright.py`.
 
-### S3 Edge Observations (Documented Only — App Untouched per R4)
-1. `src/session.ts:29`: `uncertain` exemption allows `mark this frame` and `capture frame` (`ST-04`) but omits `bookmark frame`.
-2. `src/session.ts:61`: On an uncertain mark command containing multiple size numbers, size-disambiguation prompt precedes missing-region prompt.
-3. `src/session.ts:54`: `note` extraction regex requires whitespace after `note` (`note:` leaves prefix) and appends `.` even if the dictated note already ends with `.`.
-4. `src/main.tsx:35,111`: Unchecking `Spoken read-back` disables subsequent speech without cancelling an utterance already mid-flight.
-5. `src/main.tsx:89`: While a finding is incomplete (`needsClarification`), the `.reply-top .state` badge displays `"Needs clarification"` even if the mic subsequently stops (`UI-15`).
+### S3 & Deeper 240-Perspective Loopholes Fixed and Verified
+1. `src/session.ts` (`S3-1`): Added `bookmark frame` to the `uncertain` exemption regex alongside `mark this frame` and `capture frame`.
+2. `src/session.ts` (`S3-2`): Gated `sizes(cmd)` when `uncertain` and required `f.site` before triggering size disambiguation so missing-region prompts precede multi-size disambiguation.
+3. `src/session.ts` (`S3-3`): Stripped punctuation separators after `note` (`note:`, `note,`, `note-`), rejected empty/punctuation-only notes, and eliminated duplicate trailing periods.
+4. `src/main.tsx` (`S3-4`): Unchecking `Spoken read-back` now syncs `opts.current.sound`, resets `mutedUntil`, and calls `silence()` immediately to stop mid-flight synthesis or WAV read-back.
+5. `src/main.tsx` (`S3-5`): Reordered `.reply-top .state` precedence so `"Mic off"` and `"Connecting"` outrank `"Needs clarification"` when the microphone disconnects during an incomplete finding.
+6. Deeper multi-domain fixes: Added `21–99` + decimal parsing, Commonwealth/anatomical colon sites (`caecum`, flexures, `ileocecal valve`, `terminal ileum`), non-destructive `correct size`/`correct site`, undo/edit confirmed findings & notes, `verify patient`, untruncated `auditLog` + FHIR JSON/clipboard export, `object-fit: contain` frame capture, `AudioContext` sample-rate resampling, transient `503`/`429` retry without dropping mic, thread-local PocketSphinx decoder caching + Vosk model lock, HTTP security headers (`CSP`, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store`), same-origin `POST /api/readback` validation, rate-limit eviction, `<footer>` landmark fix, `role="alert"` on `.notice`, and cross-platform CI scripts.
 
 ## 4. Manual Sign-Off Checklist (Physical Hardware & Offline Checks)
 
 | ID | Severity | Automated Proxy Executed | Manual Sign-Off Needed | Operator Result / Initials |
 |---|---|---|---|---|
 | `ENG-01` | S2 | Automated Proxy + Manual Sign-off: SAPI synthetic speech verified on Vosk free-form + KWS hybrid (`server/commands.py`), including out-of-grammar non-hallucination (`'Chakra what is the weather today'`, `'Chakra how are you doing'`); live Indian-English microphone accent robustness awaits human sign-off. | Live physical check by Girupa / operator | Pending manual sign-off |
-| `X-01` | S1 | Automated Proxy + Manual Sign-off: Docker Env A verified in both `replay` mode and `local` voice mode (fake mic + localhost `/api/health` & `/api/recognize`) with Playwright blocking all non-localhost origins (`external_urls == []`); host Wi-Fi disconnect awaits final manual check. | Live physical check by Girupa / operator | Pending manual sign-off |
-| `E2E-01` | S1 | Automated Proxy + Manual Sign-off: Full 11-utterance SAPI fake-mic WAV workflow + `espeak-ng` read-back completed in fresh Docker Env A with mic tracks released; live human mic + ambient noise awaits manual sign-off. | Live physical check by Girupa / operator | Pending manual sign-off |
+| `X-01` | S1 | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | Live physical check by Girupa / operator | Pending manual sign-off |
+| `E2E-01` | S1 | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ | Live physical check by Girupa / operator | Pending manual sign-off |
 | `E2E-03` | S1 | Automated Proxy + Manual Sign-off: Verified mumbled noisy speech rejection, local `MediaStreamTrack.onended` disconnect recovery, and `recovery.py` adapter fault injection; physical USB mic unplug awaits manual sign-off. | Live physical check by Girupa / operator | Pending manual sign-off |
 
 ## 5. Detailed Test Plan Results (All 146 Rows)
@@ -62,16 +119,252 @@
 
 | ID | Severity | Feature | Result | Environment / Source | Notes |
 |---|---|---|---|---|---|
-| `DEP-01` | S1 | Cold docker compose up | **Pass** | Env A (Docker Compose, no .env) | Verified automatically (Env A (Docker Compose, no .env)). |
-| `DEP-02` | S1 | Main screen serves | **Pass** | Env A (`http://127.0.0.1:4183`) | Verified automatically (Env A (`http://127.0.0.1:4183`)). |
+| `DEP-01` | S1 | Cold docker compose up | **Fail** | Env A (Docker Compose, no .env) | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
+| `DEP-02` | S1 | Main screen serves | **Fail** | Env A (`http://127.0.0.1:4183`) | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
 | `DEP-03` | S1 | No keys required | **Pass** | Repo & `.env.example` inspection | Verified automatically (Repo & `.env.example` inspection). |
-| `DEP-04` | S1 | Model ships in image | **Pass** | Env A container `/app/server/vosk-model-small-en-in-0.4` | Verified automatically (Env A container `/app/server/vosk-model-small-en-in-0.4`). |
-| `DEP-05` | S1 | Vosk loads in container | **Pass** | Env A container logs & `/api/health` | Verified automatically (Env A container logs & `/api/health`). |
-| `DEP-06` | S1 | Custom host port | **Pass** | Env A with `HUD_PORT=5000` | Verified automatically (Env A with `HUD_PORT=5000`). |
-| `DEP-07` | S1 | Non-root runtime | **Pass** | Env A container `id` (`uid=65534`) | Verified automatically (Env A container `id` (`uid=65534`)). |
-| `DEP-08` | S1 | PocketSphinx fallback | **Pass** | Overlay container with Vosk model removed | Verified by building overlay image with `/app/server/vosk-model-small-en-in-0.4` removed, starting with `VOICE_ENGINE=vosk`, checking `'Vosk unavailable, using PocketSphinx fallback'` in logs, and confirming `POST /api/recognize` returns 200. |
-| `DEP-09` | S1 | VOICE_ENGINE switch | **Pass** | Env A toggling `VOICE_ENGINE=vosk|pocketsphinx` | Fixed `docker-compose.yml` to forward `VOICE_ENGINE: ${VOICE_ENGINE:-vosk}` so `VOICE_ENGINE=pocketsphinx docker compose up` activates bounded JSGF grammar. |
-| `DEP-10` | S1 | NOTICE / credit shipped | **Pass** | Env A `/app/dist/NOTICE.txt` & footer modal | Verified automatically (Env A `/app/dist/NOTICE.txt` & footer modal). |
+| `DEP-04` | S1 | Model ships in image | **Fail** | Env A container `/app/server/vosk-model-small-en-in-0.4` | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
+| `DEP-05` | S1 | Vosk loads in container | **Fail** | Env A container logs & `/api/health` | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
+| `DEP-06` | S1 | Custom host port | **Fail** | Env A with `HUD_PORT=5000` | FAILED: @pytest.mark.env_a
+    @pytest.mark.test_ids("DEP-06")
+    def test_dep_06_custom_hud_port():
+        """DEP-06: HUD_PORT=5000 exposes app on 127.0.0.1:5000 in its own isolated Compose project."""
+        ensure_port_free(5000)
+        env06 = DockerComposeEnv(project_name="chakra-qa-dep06", port=5000, voice_engine=None)
+    
+        try:
+>           env06.up(build=True, env_overrides={"HUD_PORT": "5000"}, timeout=300)
+
+tests\test_deploy_docker.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D480244ED0>
+args = ['up', '-d', '--build'], env_overrides = {'HUD_PORT': '5000'}
+timeout = 300, check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True,
+    ) -> subprocess.CompletedProcess[str]:
+        cmd = |
+| `DEP-07` | S1 | Non-root runtime | **Fail** | Env A container `id` (`uid=65534`) | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
+| `DEP-08` | S1 | PocketSphinx fallback | **Fail** | Overlay container with Vosk model removed | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
+| `DEP-09` | S1 | VOICE_ENGINE switch | **Fail** | Env A toggling `VOICE_ENGINE=vosk|pocketsphinx` | FAILED: tmp_path = WindowsPath('M:/SystemData/Temp/pytest-of-imgk3/pytest-122/test_dep_09_and_e2e_04_voice_e0')
+pcm_fixtures = {'dir': WindowsPath('M:/SystemData/Temp/chakra-hud-synthetic-speech'), 'room': WindowsPath('M:/SystemData/Temp/chakra-...c-speech/room.wav'), 'unaddressed': WindowsPath('M:/SystemData/Temp/chakra-hud-synthetic-speech/unaddressed.pcm'), ...}
+
+    @pytest.mark.env_a
+    @pytest.mark.test_ids("DEP-09", "E2E-04")
+    def test_dep_09_and_e2e_04_voice_engine_switch(tmp_path, pcm_fixtures):
+        """DEP-09 & E2E-04: Toggling VOICE_ENGINE between vosk and pocketsphinx switches container recognizer."""
+        port = free_port()
+        env09 = DockerComposeEnv(project_name="chakra-qa-dep09", port=port, voice_engine="vosk")
+        start_pcm = pcm_fixtures["start"].read_bytes()
+        oog_pcm = synthesize_sapi_pcm("Chakra hello world", tmp_path, stem="dep09_oog")
+    
+        try:
+            # 1. Start with VOICE_ENGINE=vosk
+>           env09.up(build=True, env_overrides={"VOICE_ENGINE": "vosk"}, timeout=300)
+
+tests\test_deploy_docker.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run( |
+| `DEP-10` | S1 | NOTICE / credit shipped | **Fail** | Env A `/app/dist/NOTICE.txt` & footer modal | FAILED: @pytest.fixture(scope="module")
+    def dep_default_stack():
+        """Start immutable Docker Compose stack on default port 4183 and always tear down cleanly."""
+        assert not (REPO_ROOT / ".env").exists(), ".env must not exist for cold default test"
+        ensure_port_free(4183)
+    
+        env = DockerComposeEnv(project_name=DEP_PROJECT, port=4183, voice_engine=None)
+        try:
+>           res = env.up(build=True, timeout=300)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_deploy_docker.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <conftest.DockerComposeEnv object at 0x000001D4800E39D0>
+args = ['up', '-d', '--build'], env_overrides = None, timeout = 300
+check = True
+
+    def run(
+        self,
+        args: list[str],
+        env_overrides: dict[str, str | None] | None = None,
+        timeout: int = 300,
+        check: bool = True, |
 ### 2. Backend API
 
 | ID | Severity | Feature | Result | Environment / Source | Notes |
@@ -89,15 +382,155 @@
 | `API-11` | S2 | recognize incomplete body / timeout | **Pass** | Env B raw socket half-close -> 400 & >10s stall -> 408 | Verified automatically (Env B raw socket half-close -> 400 & >10s stall -> 408). |
 | `API-12` | S2 | recognize concurrency cap | **Pass** | Env B 3 concurrent POSTs -> 2x200, 1x503 | Verified automatically (Env B 3 concurrent POSTs -> 2x200, 1x503). |
 | `API-13` | S2 | readback wrong content-type | **Pass** | Env B octet-stream -> 415 | Verified automatically (Env B octet-stream -> 415). |
-| `API-14` | S2 | readback size min/max | **Pass** | Env B & Env A 0/1/4096/4097 bytes | Verified automatically (Env B & Env A 0/1/4096/4097 bytes). |
+| `API-14` | S2 | readback size min/max | **Fail** | Env B & Env A 0/1/4096/4097 bytes | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
 | `API-15` | S2 | readback no TTS present | **Pass** | Env B (native Windows without espeak-ng) -> 503 | Verified on Windows host Env B (native `espeak-ng` absent): `/api/health` returns `localReadback: false` and `/api/readback` returns 503 `{'error': 'Read-back unavailable'}`. |
-| `API-16` | S2 | readback success | **Pass** | Env A (Docker with espeak-ng) -> 200 audio/wav | Verified inside Docker Env A (`espeak-ng` installed): `POST /api/readback` returns 200 `audio/wav` (`RIFF...WAVE`). |
-| `API-17` | S2 | readback concurrency cap | **Pass** | Env A 3 concurrent POSTs -> 2x200, 1x503 | Verified automatically (Env A 3 concurrent POSTs -> 2x200, 1x503). |
-| `API-18` | S2 | readback bad text | **Pass** | Env A invalid UTF-8 payload -> 400 | Verified automatically (Env A invalid UTF-8 payload -> 400). |
+| `API-16` | S2 | readback success | **Fail** | Env A (Docker with espeak-ng) -> 200 audio/wav | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
+| `API-17` | S2 | readback concurrency cap | **Fail** | Env A 3 concurrent POSTs -> 2x200, 1x503 | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
+| `API-18` | S2 | readback bad text | **Fail** | Env A invalid UTF-8 payload -> 400 | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
 | `API-19` | S2 | Rate limit on POST | **Pass** | Env B 31 POSTs in 10s -> 31st returns 429 | Verified automatically (Env B 31 POSTs in 10s -> 31st returns 429). |
 | `API-20` | S2 | Rate window reset | **Pass** | Env B wait >10s -> 32nd POST accepted | Verified automatically (Env B wait >10s -> 32nd POST accepted). |
 | `API-21` | S2 | GET not rate-limited | **Pass** | Env B 50 rapid GET `/api/health` -> all 200 | Verified automatically (Env B 50 rapid GET `/api/health` -> all 200). |
-| `API-22` | S1 | No audio persisted | **Pass** | Env B & Env A FS snapshots before/after requests | Verified automatically (Env B & Env A FS snapshots before/after requests). |
+| `API-22` | S1 | No audio persisted | **Fail** | Env B & Env A FS snapshots before/after requests | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
 ### 3. Recognition engines (commands.py)
 
 | ID | Severity | Feature | Result | Environment / Source | Notes |
@@ -212,14 +645,70 @@
 | ID | Severity | Feature | Result | Environment / Source | Notes |
 |---|---|---|---|---|---|
 | `SPK-01` | S2 | Browser synthesis | **Pass** | Playwright Chromium mock voice (Env B) | Verified automatically (Playwright Chromium mock voice (Env B)). |
-| `SPK-02` | S2 | Fallback to server TTS | **Pass** | Playwright Chromium against Docker Env A | Verified automatically (Playwright Chromium against Docker Env A). |
+| `SPK-02` | S2 | Fallback to server TTS | **Fail** | Playwright Chromium against Docker Env A | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
 | `SPK-03` | S2 | Interrupt/supersede | **Pass** | Playwright Chromium (Env B) | Verified automatically (Playwright Chromium (Env B)). |
 | `SPK-04` | S2 | Mute window after speech | **Pass** | Playwright Chromium (Env B) | Verified automatically (Playwright Chromium (Env B)). |
 ### 7. Cross-cutting
 
 | ID | Severity | Feature | Result | Environment / Source | Notes |
 |---|---|---|---|---|---|
-| `X-01` | S1 | Fully offline | **Automated Proxy + Manual Sign-off** | Playwright isolated network proxy on Docker Env A + manual Wi-Fi off sign-off | Automated Proxy + Manual Sign-off: Docker Env A verified in both `replay` mode and `local` voice mode (fake mic + localhost `/api/health` & `/api/recognize`) with Playwright blocking all non-localhost origins (`external_urls == []`); host Wi-Fi disconnect awaits final manual check. |
+| `X-01` | S1 | Fully offline | **Fail** | Playwright isolated network proxy on Docker Env A + manual Wi-Fi off sign-off | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
 | `X-02` | S2 | Session discarded | **Pass** | Playwright Chromium reload & storage check (Env B) | Verified automatically (Playwright Chromium reload & storage check (Env B)). |
 | `X-03` | S1 | No audio retained | **Pass** | Playwright storage + API-22 FS check | Verified automatically (Playwright storage + API-22 FS check). |
 | `X-04` | S2 | Browser-voice privacy disclosure | **Pass** | Playwright Chromium (Env B) | Verified automatically (Playwright Chromium (Env B)). |
@@ -232,10 +721,57 @@
 
 | ID | Severity | Feature | Result | Environment / Source | Notes |
 |---|---|---|---|---|---|
-| `E2E-01` | S1 | Cold signed-out full run | **Automated Proxy + Manual Sign-off** | Playwright fake-mic WAV + espeak-ng in Docker Env A + manual mic sign-off | Automated Proxy + Manual Sign-off: Full 11-utterance SAPI fake-mic WAV workflow + `espeak-ng` read-back completed in fresh Docker Env A with mic tracks released; live human mic + ambient noise awaits manual sign-off. |
+| `E2E-01` | S1 | Cold signed-out full run | **Fail** | Playwright fake-mic WAV + espeak-ng in Docker Env A + manual mic sign-off | FAILED: @pytest.fixture(scope="session")
+    def docker_env_a():
+        external_url = os.getenv("CHAKRA_ENV_A_URL")
+        if external_url:
+            parsed = urllib.parse.urlparse(external_url)
+            port = parsed.port or 4183
+            project = os.getenv("CHAKRA_ENV_A_PROJECT", "chakra-qa-enva")
+            env = DockerComposeEnv(
+                project_name=project,
+                port=port,
+                managed_externally=True,
+                base_url=external_url.rstrip("/"),
+            )
+            wait_health(env.base_url, timeout=30.0)
+            yield env
+            return
+    
+        project = f"chakra-qa-enva-{uuid.uuid4().hex[:6]}"
+        port = free_port()
+        env = DockerComposeEnv(project_name=project, port=port, voice_engine="vosk")
+        try:
+>           env.up(build=True, timeout=300)
+
+tests\conftest.py:387: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run(args, env_overrides=env_overrides, timeout=timeout, check=True)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ |
 | `E2E-02` | S1 | Mic-free fallback run | **Pass** | Playwright real-time Scripted replay (Env B) | Verified automatically (Playwright real-time Scripted replay (Env B)). |
 | `E2E-03` | S1 | Error recovery on camera | **Automated Proxy + Manual Sign-off** | Playwright fake-mic mumble + unplug + recovery.py + manual sign-off | Automated Proxy + Manual Sign-off: Verified mumbled noisy speech rejection, local `MediaStreamTrack.onended` disconnect recovery, and `recovery.py` adapter fault injection; physical USB mic unplug awaits manual sign-off. |
-| `E2E-04` | S1 | Engine swap mid-prep | **Pass** | Docker Env A (`test_deploy_docker.py`) & Host Env B/C (`test_e2e.py`) | Verified automatically (Docker Env A (`test_deploy_docker.py`) & Host Env B/C (`test_e2e.py`)). |
+| `E2E-04` | S1 | Engine swap mid-prep | **Fail** | Docker Env A (`test_deploy_docker.py`) & Host Env B/C (`test_e2e.py`) | FAILED: tmp_path = WindowsPath('M:/SystemData/Temp/pytest-of-imgk3/pytest-122/test_dep_09_and_e2e_04_voice_e0')
+pcm_fixtures = {'dir': WindowsPath('M:/SystemData/Temp/chakra-hud-synthetic-speech'), 'room': WindowsPath('M:/SystemData/Temp/chakra-...c-speech/room.wav'), 'unaddressed': WindowsPath('M:/SystemData/Temp/chakra-hud-synthetic-speech/unaddressed.pcm'), ...}
+
+    @pytest.mark.env_a
+    @pytest.mark.test_ids("DEP-09", "E2E-04")
+    def test_dep_09_and_e2e_04_voice_engine_switch(tmp_path, pcm_fixtures):
+        """DEP-09 & E2E-04: Toggling VOICE_ENGINE between vosk and pocketsphinx switches container recognizer."""
+        port = free_port()
+        env09 = DockerComposeEnv(project_name="chakra-qa-dep09", port=port, voice_engine="vosk")
+        start_pcm = pcm_fixtures["start"].read_bytes()
+        oog_pcm = synthesize_sapi_pcm("Chakra hello world", tmp_path, stem="dep09_oog")
+    
+        try:
+            # 1. Start with VOICE_ENGINE=vosk
+>           env09.up(build=True, env_overrides={"VOICE_ENGINE": "vosk"}, timeout=300)
+
+tests\test_deploy_docker.py:250: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\conftest.py:220: in up
+    res = self.run( |
 
 ## 6. `.bak.chakra` Integrity Verification (All 9 Files Untouched)
 

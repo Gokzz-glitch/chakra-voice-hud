@@ -286,28 +286,41 @@ def build_fake_mic_wav(out_wav: Path, timeline: list[tuple[int, bytes]], total_s
 
 
 def synthesize_sapi_pcm(phrase: str, out_dir: Path, stem: str = "custom") -> bytes:
-    """Synthesize an arbitrary phrase using Windows SAPI + ffmpeg into 16 kHz mono int16 PCM."""
+    """Synthesize an arbitrary phrase using Windows SAPI (or espeak-ng on POSIX) + ffmpeg into 16 kHz mono int16 PCM."""
+    import shutil
+
     out_dir.mkdir(parents=True, exist_ok=True)
     wav_path = out_dir / f"{stem}.wav"
     pcm_path = out_dir / f"{stem}.pcm"
-    safe_phrase = phrase.replace("'", "''")
-    ps_script = (
-        "$ErrorActionPreference = 'Stop'; "
-        "Add-Type -AssemblyName System.Speech; "
-        "$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-        f"try {{ $v.SetOutputToWaveFile('{str(wav_path)}'); $v.Speak('{safe_phrase}') }} "
-        "finally { $v.Dispose() }; "
-        f"& ffmpeg -y -loglevel error -i '{str(wav_path)}' -ar 16000 -ac 1 -f s16le '{str(pcm_path)}'; "
-        "if ($LASTEXITCODE) { throw 'ffmpeg failed' }"
-    )
-    res = subprocess.run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    if res.returncode != 0:
-        raise RuntimeError(f"SAPI synthesis failed for {phrase!r}: {res.stderr}")
+    if os.name == "nt":
+        safe_phrase = phrase.replace("'", "''")
+        ps_script = (
+            "$ErrorActionPreference = 'Stop'; "
+            "Add-Type -AssemblyName System.Speech; "
+            "$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"try {{ $v.SetOutputToWaveFile('{str(wav_path)}'); $v.Speak('{safe_phrase}') }} "
+            "finally { $v.Dispose() }; "
+            f"& ffmpeg -y -loglevel error -i '{str(wav_path)}' -ar 16000 -ac 1 -f s16le '{str(pcm_path)}'; "
+            "if ($LASTEXITCODE) { throw 'ffmpeg failed' }"
+        )
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(f"SAPI synthesis failed for {phrase!r}: {res.stderr}")
+    else:
+        tts = shutil.which("espeak-ng") or shutil.which("espeak")
+        if not tts:
+            raise RuntimeError("No local speech synthesizer found (requires Windows SAPI or espeak-ng).")
+        subprocess.run([tts, "-v", "en", "-s", "150", "-w", str(wav_path), phrase], check=True, timeout=20)
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_path), "-ar", "16000", "-ac", "1", "-f", "s16le", str(pcm_path)],
+            check=True,
+            timeout=20,
+        )
     return pcm_path.read_bytes()
 
 
@@ -386,24 +399,39 @@ def pcm_fixtures() -> dict:
         if not (dest / f"{k}.pcm").is_file() or not (dest / f"{k}.wav").is_file()
     ]
     if missing:
-        res = subprocess.run(
-            [
-                "powershell",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                str(TESTS_DIR / "voice-fixtures.ps1"),
-                "-Destination",
-                str(dest),
-            ],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if res.returncode != 0:
-            raise RuntimeError(f"voice-fixtures.ps1 failed:\n{res.stdout}\n{res.stderr}")
+        if os.name == "nt":
+            res = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(TESTS_DIR / "voice-fixtures.ps1"),
+                    "-Destination",
+                    str(dest),
+                ],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(f"voice-fixtures.ps1 failed:\n{res.stdout}\n{res.stderr}")
+        else:
+            phrases = {
+                "room": "Please turn the light on",
+                "unaddressed": "mark this frame",
+                "start": "Chakra start procedure",
+                "frame": "Chakra mark this frame ascending colon six millimeters",
+                "correct": "Chakra correct size to sixteen",
+                "confirm": "Chakra confirm finding",
+                "history": "Chakra check prior pathology",
+                "end": "Chakra end procedure",
+                "close": "Chakra confirm close",
+            }
+            for k in missing:
+                synthesize_sapi_pcm(phrases[k], dest, stem=k)
     out: dict[str, Path] = {"dir": dest}
     for k in FIXTURE_KEYS:
         out[k] = dest / f"{k}.pcm"

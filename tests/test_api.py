@@ -456,3 +456,69 @@ def test_api_22_no_audio_or_records_persisted(server_env_b, docker_env_a, pcm_fi
         assert r_rb.status_code == 200
         after_fs = docker_env_a.exec("sh", "-c", "find /app /tmp -type f | sort").stdout
         assert after_fs == before_fs
+
+
+def test_api_security_headers_csrf_and_readback_validation(server_env_b):
+    base = server_env_b["base_url"]
+    for method, path in (("GET", "/"), ("GET", "/api/health"), ("POST", "/api/foo")):
+        r = requests.request(method, f"{base}{path}", timeout=5)
+        assert "default-src 'self'" in (r.headers.get("Content-Security-Policy") or "")
+        assert r.headers.get("X-Content-Type-Options") == "nosniff"
+        assert r.headers.get("X-Frame-Options") == "DENY"
+        assert r.headers.get("Referrer-Policy") == "no-referrer"
+        assert r.headers.get("Cache-Control") == "no-store"
+
+    # Cross-origin browser POST to /api/readback is rejected
+    r_evil = requests.post(
+        f"{base}/api/readback",
+        data=b"hello",
+        headers={"Content-Type": "text/plain", "Origin": "https://evil.example"},
+        timeout=5,
+    )
+    assert r_evil.status_code == 403
+
+    r_sec = requests.post(
+        f"{base}/api/readback",
+        data=b"hello",
+        headers={"Content-Type": "text/plain", "Sec-Fetch-Site": "cross-site"},
+        timeout=5,
+    )
+    assert r_sec.status_code == 403
+
+    # Same-origin POST proceeds normally to 503 (host espeak-ng absent)
+    r_same = requests.post(
+        f"{base}/api/readback",
+        data=b"hello",
+        headers={"Content-Type": "text/plain", "Origin": base, "Sec-Fetch-Site": "same-origin"},
+        timeout=5,
+    )
+    assert r_same.status_code == 503
+
+    # Whitespace-only or NUL byte payloads are rejected with 400
+    for bad in (b"   \t\n ", b"hello\x00world"):
+        r_bad = requests.post(
+            f"{base}/api/readback",
+            data=bad,
+            headers={"Content-Type": "text/plain"},
+            timeout=5,
+        )
+        assert r_bad.status_code == 400
+
+
+def test_api_rate_hits_eviction_and_host_notice(server_env_b):
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "server"))
+    import app as hud_app  # noqa: E402
+
+    with hud_app._RATE_LOCK:
+        hud_app._RATE_HITS.clear()
+        for idx in range(70):
+            hud_app._RATE_HITS[f"198.51.100.{idx}"] = hud_app.deque([0.0])
+    assert hud_app._rate_ok("203.0.113.9") is True
+    with hud_app._RATE_LOCK:
+        assert "198.51.100.0" not in hud_app._RATE_HITS
+
+    r_notice = requests.get(f"{server_env_b['base_url']}/NOTICE.txt", timeout=5)
+    assert r_notice.status_code == 200
+    assert "Polyp.jpeg" in r_notice.text

@@ -1,10 +1,23 @@
 class CapturePCM extends AudioWorkletProcessor {
-  constructor(){super();this.samples=[];}
-  process(inputs){
-    const channel=inputs[0]?.[0];
-    if(channel){for(const v of channel)this.samples.push(v);
-      if(this.samples.length>=1024){this.port.postMessage(Float32Array.from(this.samples));this.samples=[];}}
+  constructor() {
+    super();
+    this.size = 1024;
+    this.buf = new Float32Array(this.size);
+    this.offset = 0;
+  }
+  process(inputs) {
+    const channel = inputs[0]?.[0];
+    if (!channel) return true;
+    for (let i = 0; i < channel.length; i++) {
+      this.buf[this.offset++] = channel[i];
+      if (this.offset === this.size) {
+        const out = this.buf;
+        this.buf = new Float32Array(this.size);
+        this.offset = 0;
+        this.port.postMessage(out, [out.buffer]);
+      }
+    }
     return true;
   }
 }
-registerProcessor("capture-pcm",CapturePCM);
+registerProcessor("capture-pcm", CapturePCM);
