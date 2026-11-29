@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node -e \"import('node:fs').then(fs=>fs.copyFileSync('NOTICE','dist/NOTICE.txt'))\"",
+    "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test tests/session.test.mjs tests/voice.unit.test.mjs",
     "test:py": "node tests/run_py.mjs -m pytest tests/test_engines.py tests/test_api.py",
     "test:ui": "node tests/run_py.mjs -m pytest tests/test_ui_playwright.py tests/test_e2e.py",
