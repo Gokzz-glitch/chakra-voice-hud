@@ -150,6 +150,16 @@ def test_e2e_03_error_recovery_mumble_and_mic_disconnect(server_env_b, pcm_fixtu
         page = ctx.new_page()
         page_errors: list[str] = []
         page.on("pageerror", lambda e: page_errors.append(str(e)))
+        recognize_events: list[tuple[int, dict]] = []
+
+        def _on_resp(resp):
+            if resp.url.endswith("/api/recognize"):
+                try:
+                    recognize_events.append((resp.status, resp.json()))
+                except Exception:
+                    recognize_events.append((resp.status, {}))
+
+        page.on("response", _on_resp)
 
         page.goto(server_env_b["base_url"], wait_until="networkidle")
         page.get_by_label("Spoken read-back").uncheck()
@@ -160,8 +170,12 @@ def test_e2e_03_error_recovery_mumble_and_mic_disconnect(server_env_b, pcm_fixtu
         expect(page.get_by_alt_text("Pending original frame")).to_be_visible(timeout=12000)
         pending_src = page.get_by_alt_text("Pending original frame").get_attribute("src")
 
-        # Wait briefly for mumble to process without confirming or crashing
-        time.sleep(6.0)
+        # Wait deterministically for the 3rd /api/recognize (mumble_pcm) response without confirming or crashing
+        deadline = time.monotonic() + 18.0
+        while time.monotonic() < deadline and len(recognize_events) < 3:
+            page.wait_for_timeout(150)
+        assert len(recognize_events) >= 3, f"Expected 3 /api/recognize calls (start, frame, mumble), got {recognize_events}"
+        assert recognize_events[2][0] == 200 and recognize_events[2][1].get("uncertain") is True, recognize_events[2]
         assert page.locator(".saved").count() == 0
         expect(page.get_by_alt_text("Pending original frame")).to_have_attribute("src", pending_src or "")
 

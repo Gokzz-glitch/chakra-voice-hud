@@ -546,9 +546,30 @@ def test_ui_monitor_overlay_cards_and_stages(server_env_b):
         expect(page.locator(".marker")).to_be_visible()
         expect(page.locator(".marker span")).to_have_text("Demo overlay")
         expect(page.locator(".track .cue")).to_have_count(2)
+        assert page.locator(".track .cue").nth(0).evaluate("el => el.style.left") == "20%"
+        assert page.locator(".track .cue").nth(1).evaluate("el => el.style.left") == "60%"
         expect(page.locator(".cues")).to_have_text("Reference frames · 00:06.0 and 00:18.0")
         expect(page.locator(".transport")).to_contain_text("12 fps")
-        time.sleep(0.6)
+
+        marker_style_0 = page.locator(".marker").get_attribute("style")
+        marker_box_0 = page.locator(".marker").bounding_box()
+        track_width_0 = page.locator(".track b").evaluate("el => parseFloat(el.style.width || '0')")
+        assert marker_box_0 is not None and marker_box_0["width"] > 0 and marker_box_0["height"] > 0
+
+        deadline = time.monotonic() + 4.0
+        marker_style_1 = marker_style_0
+        track_width_1 = track_width_0
+        while time.monotonic() < deadline:
+            marker_style_1 = page.locator(".marker").get_attribute("style")
+            track_width_1 = page.locator(".track b").evaluate("el => parseFloat(el.style.width || '0')")
+            if marker_style_1 != marker_style_0 and track_width_1 > track_width_0:
+                break
+            page.wait_for_timeout(120)
+
+        assert marker_style_1 != marker_style_0, (marker_style_0, marker_style_1)
+        marker_box_1 = page.locator(".marker").bounding_box()
+        assert marker_box_1 is not None and marker_box_1 != marker_box_0, (marker_box_0, marker_box_1)
+        assert track_width_1 > track_width_0, (track_width_0, track_width_1)
         assert re.match(r"^\d{2}:\d{2}\.\d\s*/\s*00:30\.0$", page.locator(".transport .time").inner_text().strip())
 
         # UI-34: Pending card states (Region needed / Size needed)
@@ -700,7 +721,12 @@ def test_spk_02_fallback_to_server_tts_docker(docker_env_a):
         page.on("response", lambda r: readback_statuses.append(r.status) if r.url.endswith("/api/readback") else None)
         _enter_procedure_via_browser_mock(page, docker_env_a.base_url, sound=True)
         expect(page.locator('p[role="status"]')).to_have_text("HUD active. Procedure started.")
-        time.sleep(0.2)
+        assert page.evaluate("window.speechSynthesis.getVoices().length") == 0
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            if 200 in readback_statuses and len(page.evaluate("window.__audioPlayUrls")) >= 1:
+                break
+            page.wait_for_timeout(100)
         assert 200 in readback_statuses, readback_statuses
         assert len(page.evaluate("window.__audioPlayUrls")) >= 1
         ctx.close()
@@ -710,21 +736,28 @@ def test_spk_02_fallback_to_server_tts_docker(docker_env_a):
 @pytest.mark.env_a
 @pytest.mark.manual_proxy
 @pytest.mark.test_ids("X-01")
-def test_x_01_fully_offline_zero_external_requests(docker_env_a, record_property):
+def test_x_01_fully_offline_zero_external_requests(docker_env_a, pcm_fixtures, tmp_path, record_property):
     record_property("manual_proxy", True)
     external_urls: list[str] = []
+
+    def guard(route):
+        parsed = urlparse(route.request.url)
+        if parsed.scheme in ("data", "blob") or parsed.hostname in ("127.0.0.1", "localhost"):
+            route.continue_()
+        else:
+            external_urls.append(route.request.url)
+            route.abort()
+
+    wav = build_fake_mic_wav(
+        tmp_path / "x01_local_offline.wav",
+        [(800, pcm_fixtures["start"].read_bytes()), (6500, pcm_fixtures["end"].read_bytes()), (12000, pcm_fixtures["close"].read_bytes())],
+        total_sec=18,
+    )
+
     with sync_playwright() as p:
+        # 1. Scripted replay mode under strict zero-external-requests guard
         browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
         ctx = browser.new_context()
-
-        def guard(route):
-            parsed = urlparse(route.request.url)
-            if parsed.scheme in ("data", "blob") or parsed.hostname in ("127.0.0.1", "localhost"):
-                route.continue_()
-            else:
-                external_urls.append(route.request.url)
-                route.abort()
-
         ctx.route("**/*", guard)
         page = ctx.new_page()
         page.clock.install()
@@ -737,9 +770,37 @@ def test_x_01_fully_offline_zero_external_requests(docker_env_a, record_property
         for _ in range(11):
             page.clock.run_for(4500)
         expect(page.get_by_role("heading", name="Case closed")).to_be_visible()
-        assert external_urls == [], f"Unexpected external requests: {external_urls}"
+        assert external_urls == [], f"Unexpected external requests in replay mode: {external_urls}"
         ctx.close()
         browser.close()
+
+        # 2. Local voice mode (fake mic + Docker /api/health & /api/recognize) under strict zero-external-requests guard
+        browser_local = p.chromium.launch(
+            args=FAKE_MIC_ARGS + [
+                f"--use-file-for-fake-audio-capture={wav}",
+                "--autoplay-policy=no-user-gesture-required",
+            ]
+        )
+        ctx_local = browser_local.new_context(permissions=["microphone"], viewport={"width": 1280, "height": 800})
+        ctx_local.route("**/*", guard)
+        page_local = ctx_local.new_page()
+        local_api_hits: list[tuple[str, int]] = []
+        page_local.on(
+            "response",
+            lambda r: local_api_hits.append((r.url.rsplit("/", 1)[1], r.status))
+            if ("/api/health" in r.url or "/api/recognize" in r.url)
+            else None,
+        )
+        page_local.goto(docker_env_a.base_url, wait_until="networkidle")
+        page_local.get_by_label("Spoken read-back").uncheck()
+        expect(page_local.get_by_role("button", name="Arm microphone")).to_be_enabled(timeout=15000)
+        page_local.get_by_role("button", name="Arm microphone").click()
+        expect(page_local.get_by_role("heading", name="Case closed")).to_be_visible(timeout=30000)
+        assert any(ep == "health" and st == 200 for ep, st in local_api_hits), local_api_hits
+        assert any(ep == "recognize" and st == 200 for ep, st in local_api_hits), local_api_hits
+        assert external_urls == [], f"Unexpected external requests in local voice mode: {external_urls}"
+        ctx_local.close()
+        browser_local.close()
 
 
 @pytest.mark.test_ids("X-02", "X-03", "X-04", "X-05", "X-06", "X-07")

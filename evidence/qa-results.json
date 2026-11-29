@@ -1,9 +1,9 @@
 {
-  "generated_at_utc": "2026-11-29T06:45:11.917534+00:00",
+  "generated_at_utc": "2026-11-29T07:06:43.214920+00:00",
   "repo_root": "C:\\Users\\imgk3\\Documents\\CHAKRA\\wispr-voice-hud",
   "git": {
     "branch": "qa/full-test-plan-v1",
-    "head": "184c54c",
+    "head": "ec37843",
     "bak_hashes": {
       ".dockerignore.bak.chakra": "c4d8c38c9cccdbe595e75c2ebed2ca3eb0b0945d968be808a29a2f9ef27a2837",
       ".env.example.bak.chakra": "6aecef3aca9abab6a20d6ab4f01265a260b63d234250f3f1b10464295682876f",
@@ -40,7 +40,7 @@
       "result": "Pass",
       "environment": "Env A (Docker Compose, no .env)",
       "source": "tests/test_deploy_docker.py::test_dep_01_cold_compose_build",
-      "duration_s": 0.167,
+      "duration_s": 0.1763,
       "notes": "Verified automatically (Env A (Docker Compose, no .env))."
     },
     {
@@ -51,7 +51,7 @@
       "result": "Pass",
       "environment": "Env A (`http://127.0.0.1:4183`)",
       "source": "tests/test_deploy_docker.py::test_dep_02_main_screen_and_no_console_errors",
-      "duration_s": 1.1116,
+      "duration_s": 1.1474,
       "notes": "Verified automatically (Env A (`http://127.0.0.1:4183`))."
     },
     {
@@ -62,7 +62,7 @@
       "result": "Pass",
       "environment": "Repo & `.env.example` inspection",
       "source": "tests/test_deploy_docker.py::test_dep_03_no_env_and_no_keys",
-      "duration_s": 0.0007,
+      "duration_s": 0.0008,
       "notes": "Verified automatically (Repo & `.env.example` inspection)."
     },
     {
@@ -73,7 +73,7 @@
       "result": "Pass",
       "environment": "Env A container `/app/server/vosk-model-small-en-in-0.4`",
       "source": "tests/test_deploy_docker.py::test_dep_04_vosk_model_ships_in_image",
-      "duration_s": 0.2548,
+      "duration_s": 0.2281,
       "notes": "Verified automatically (Env A container `/app/server/vosk-model-small-en-in-0.4`)."
     },
     {
@@ -84,7 +84,7 @@
       "result": "Pass",
       "environment": "Env A container logs & `/api/health`",
       "source": "tests/test_deploy_docker.py::test_dep_05_vosk_loads_in_container",
-      "duration_s": 0.1757,
+      "duration_s": 0.2245,
       "notes": "Verified automatically (Env A container logs & `/api/health`)."
     },
     {
@@ -95,7 +95,7 @@
       "result": "Pass",
       "environment": "Env A with `HUD_PORT=5000`",
       "source": "tests/test_deploy_docker.py::test_dep_06_custom_hud_port",
-      "duration_s": 9.5001,
+      "duration_s": 9.5935,
       "notes": "Verified automatically (Env A with `HUD_PORT=5000`)."
     },
     {
@@ -106,7 +106,7 @@
       "result": "Pass",
       "environment": "Env A container `id` (`uid=65534`)",
       "source": "tests/test_deploy_docker.py::test_dep_07_non_root_uid_65534",
-      "duration_s": 0.2273,
+      "duration_s": 0.2393,
       "notes": "Verified automatically (Env A container `id` (`uid=65534`))."
     },
     {
@@ -117,7 +117,7 @@
       "result": "Pass",
       "environment": "Overlay container with Vosk model removed",
       "source": "tests/test_deploy_docker.py::test_dep_08_missing_model_pocketsphinx_fallback",
-      "duration_s": 2.6551,
+      "duration_s": 2.6193,
       "notes": "Verified by building overlay image with `/app/server/vosk-model-small-en-in-0.4` removed, starting with `VOICE_ENGINE=vosk`, checking `'Vosk unavailable, using PocketSphinx fallback'` in logs, and confirming `POST /api/recognize` returns 200."
     },
     {
@@ -128,7 +128,7 @@
       "result": "Pass",
       "environment": "Env A toggling `VOICE_ENGINE=vosk|pocketsphinx`",
       "source": "tests/test_deploy_docker.py::test_dep_09_and_e2e_04_voice_engine_switch",
-      "duration_s": 13.2635,
+      "duration_s": 12.9493,
       "notes": "Fixed `docker-compose.yml` to forward `VOICE_ENGINE: ${VOICE_ENGINE:-vosk}` so `VOICE_ENGINE=pocketsphinx docker compose up` activates bounded JSGF grammar."
     },
     {
@@ -139,7 +139,7 @@
       "result": "Pass",
       "environment": "Env A `/app/dist/NOTICE.txt` & footer modal",
       "source": "tests/test_deploy_docker.py::test_dep_10_notice_and_footer_credit",
-      "duration_s": 1.3705,
+      "duration_s": 1.3873,
       "notes": "Verified automatically (Env A `/app/dist/NOTICE.txt` & footer modal)."
     },
     {
@@ -150,7 +150,7 @@
       "result": "Pass",
       "environment": "Env B / Env A `GET /api/health`",
       "source": "tests/test_api.py::test_api_01_health_payload",
-      "duration_s": 0.0147,
+      "duration_s": 0.0152,
       "notes": "Verified automatically (Env B / Env A `GET /api/health`)."
     },
     {
@@ -161,7 +161,7 @@
       "result": "Pass",
       "environment": "Env B `GET /` & `Cache-Control: no-store`",
       "source": "tests/test_api.py::test_api_02_static_ui_and_cache_control",
-      "duration_s": 0.0461,
+      "duration_s": 0.0625,
       "notes": "Verified automatically (Env B `GET /` & `Cache-Control: no-store`)."
     },
     {
@@ -172,7 +172,7 @@
       "result": "Pass",
       "environment": "Env B `GET /server/`, `/media/`, `/assets/` -> 404",
       "source": "tests/test_api.py::test_api_03_directory_listing_blocked",
-      "duration_s": 0.0213,
+      "duration_s": 0.0335,
       "notes": "Verified automatically (Env B `GET /server/`, `/media/`, `/assets/` -> 404)."
     },
     {
@@ -194,7 +194,7 @@
       "result": "Pass",
       "environment": "Env B `POST /api/recognize` text/plain -> 415",
       "source": "tests/test_api.py::test_api_05_recognize_wrong_content_type",
-      "duration_s": 0.0179,
+      "duration_s": 0.0023,
       "notes": "Verified automatically (Env B `POST /api/recognize` text/plain -> 415)."
     },
     {
@@ -205,7 +205,7 @@
       "result": "Pass",
       "environment": "Env B 3200 bytes -> 200",
       "source": "tests/test_api.py::test_api_06_to_10_recognize_size_bounds[API-06_min_3200]",
-      "duration_s": 0.1245,
+      "duration_s": 0.1229,
       "notes": "Verified automatically (Env B 3200 bytes -> 200)."
     },
     {
@@ -216,7 +216,7 @@
       "result": "Pass",
       "environment": "Env B 3198 bytes -> 400",
       "source": "tests/test_api.py::test_api_06_to_10_recognize_size_bounds[API-07_below_3198]",
-      "duration_s": 0.0036,
+      "duration_s": 0.0028,
       "notes": "Verified automatically (Env B 3198 bytes -> 400)."
     },
     {
@@ -227,7 +227,7 @@
       "result": "Pass",
       "environment": "Env B 3201 bytes -> 400",
       "source": "tests/test_api.py::test_api_06_to_10_recognize_size_bounds[API-08_odd_3201]",
-      "duration_s": 0.0036,
+      "duration_s": 0.0028,
       "notes": "Verified automatically (Env B 3201 bytes -> 400)."
     },
     {
@@ -238,7 +238,7 @@
       "result": "Pass",
       "environment": "Env B 384000 bytes -> 200",
       "source": "tests/test_api.py::test_api_06_to_10_recognize_size_bounds[API-09_max_384000]",
-      "duration_s": 0.1874,
+      "duration_s": 0.1765,
       "notes": "Verified automatically (Env B 384000 bytes -> 200)."
     },
     {
@@ -249,7 +249,7 @@
       "result": "Pass",
       "environment": "Env B 384002 bytes -> 400",
       "source": "tests/test_api.py::test_api_06_to_10_recognize_size_bounds[API-10_above_384002]",
-      "duration_s": 0.0018,
+      "duration_s": 0.0189,
       "notes": "Verified automatically (Env B 384002 bytes -> 400)."
     },
     {
@@ -260,7 +260,7 @@
       "result": "Pass",
       "environment": "Env B raw socket half-close -> 400 & >10s stall -> 408",
       "source": "tests/test_api.py::test_api_11_recognize_incomplete_and_timeout",
-      "duration_s": 10.0367,
+      "duration_s": 10.0316,
       "notes": "Verified automatically (Env B raw socket half-close -> 400 & >10s stall -> 408)."
     },
     {
@@ -271,7 +271,7 @@
       "result": "Pass",
       "environment": "Env B 3 concurrent POSTs -> 2x200, 1x503",
       "source": "tests/test_api.py::test_api_12_recognize_concurrency_cap",
-      "duration_s": 0.6078,
+      "duration_s": 0.5122,
       "notes": "Verified automatically (Env B 3 concurrent POSTs -> 2x200, 1x503)."
     },
     {
@@ -293,7 +293,7 @@
       "result": "Pass",
       "environment": "Env B & Env A 0/1/4096/4097 bytes",
       "source": "tests/test_api.py::test_api_14_readback_size_bounds_env_a",
-      "duration_s": 0.089,
+      "duration_s": 0.1079,
       "notes": "Verified automatically (Env B & Env A 0/1/4096/4097 bytes)."
     },
     {
@@ -304,7 +304,7 @@
       "result": "Pass",
       "environment": "Env B (native Windows without espeak-ng) -> 503",
       "source": "tests/test_api.py::test_api_15_readback_no_tts_present",
-      "duration_s": 0.0074,
+      "duration_s": 0.0278,
       "notes": "Verified on Windows host Env B (native `espeak-ng` absent): `/api/health` returns `localReadback: false` and `/api/readback` returns 503 `{'error': 'Read-back unavailable'}`."
     },
     {
@@ -315,7 +315,7 @@
       "result": "Pass",
       "environment": "Env A (Docker with espeak-ng) -> 200 audio/wav",
       "source": "tests/test_api.py::test_api_16_readback_success_docker",
-      "duration_s": 0.0167,
+      "duration_s": 0.026,
       "notes": "Verified inside Docker Env A (`espeak-ng` installed): `POST /api/readback` returns 200 `audio/wav` (`RIFF...WAVE`)."
     },
     {
@@ -326,7 +326,7 @@
       "result": "Pass",
       "environment": "Env A 3 concurrent POSTs -> 2x200, 1x503",
       "source": "tests/test_api.py::test_api_17_readback_concurrency_cap",
-      "duration_s": 0.3624,
+      "duration_s": 0.3251,
       "notes": "Verified automatically (Env A 3 concurrent POSTs -> 2x200, 1x503)."
     },
     {
@@ -337,7 +337,7 @@
       "result": "Pass",
       "environment": "Env A invalid UTF-8 payload -> 400",
       "source": "tests/test_api.py::test_api_18_readback_bad_text",
-      "duration_s": 0.0176,
+      "duration_s": 0.0048,
       "notes": "Verified automatically (Env A invalid UTF-8 payload -> 400)."
     },
     {
@@ -348,7 +348,7 @@
       "result": "Pass",
       "environment": "Env B 31 POSTs in 10s -> 31st returns 429",
       "source": "tests/test_api.py::TestRateLimiting::test_api_19_rate_limit_on_post",
-      "duration_s": 0.1922,
+      "duration_s": 0.2014,
       "notes": "Verified automatically (Env B 31 POSTs in 10s -> 31st returns 429)."
     },
     {
@@ -359,7 +359,7 @@
       "result": "Pass",
       "environment": "Env B wait >10s -> 32nd POST accepted",
       "source": "tests/test_api.py::TestRateLimiting::test_api_20_rate_window_reset",
-      "duration_s": 11.0595,
+      "duration_s": 10.9834,
       "notes": "Verified automatically (Env B wait >10s -> 32nd POST accepted)."
     },
     {
@@ -370,7 +370,7 @@
       "result": "Pass",
       "environment": "Env B 50 rapid GET `/api/health` -> all 200",
       "source": "tests/test_api.py::TestRateLimiting::test_api_21_get_not_rate_limited",
-      "duration_s": 0.398,
+      "duration_s": 0.426,
       "notes": "Verified automatically (Env B 50 rapid GET `/api/health` -> all 200)."
     },
     {
@@ -381,7 +381,7 @@
       "result": "Pass",
       "environment": "Env B & Env A FS snapshots before/after requests",
       "source": "tests/test_api.py::test_api_22_no_audio_or_records_persisted",
-      "duration_s": 3.9064,
+      "duration_s": 3.2514,
       "notes": "Verified automatically (Env B & Env A FS snapshots before/after requests)."
     },
     {
@@ -392,8 +392,8 @@
       "result": "Automated Proxy + Manual Sign-off",
       "environment": "Env B SAPI synthetic voice proxy; manual Indian-English mic sign-off noted",
       "source": "tests/test_engines.py::test_eng_01_vosk_free_form",
-      "duration_s": 42.4076,
-      "notes": "Automated Proxy + Manual Sign-off: SAPI synthetic speech verified on Vosk free-form + KWS hybrid (`server/commands.py`); live Indian-English microphone accent robustness awaits human sign-off."
+      "duration_s": 48.8736,
+      "notes": "Automated Proxy + Manual Sign-off: SAPI synthetic speech verified on Vosk free-form + KWS hybrid (`server/commands.py`), including out-of-grammar non-hallucination (`'Chakra what is the weather today'`, `'Chakra how are you doing'`); live Indian-English microphone accent robustness awaits human sign-off."
     },
     {
       "id": "ENG-02",
@@ -403,7 +403,7 @@
       "result": "Pass",
       "environment": "Env C `commands.recognize`",
       "source": "tests/test_engines.py::test_eng_02_pocketsphinx_bounded",
-      "duration_s": 0.5053,
+      "duration_s": 0.4601,
       "notes": "Verified automatically (Env C `commands.recognize`)."
     },
     {
@@ -414,8 +414,8 @@
       "result": "Pass",
       "environment": "Env B unaddressed / delayed wake word rejected",
       "source": "tests/test_engines.py::test_eng_03_vosk_wake_word_gate",
-      "duration_s": 1.3741,
-      "notes": "Verified automatically (Env B unaddressed / delayed wake word rejected)."
+      "duration_s": 7.3334,
+      "notes": "Verified Vosk wake-word gate rejects missing wake word, delayed wake word (`>500ms`), and non-silence leading speech before `'chakra'` (`'Not chakra confirm close'`, `'Please Chakra confirm finding'`, `'um Chakra start procedure'`, `'Hey Chakra start procedure'`) while allowing clean speech with brief leading silence (`<500ms`)."
     },
     {
       "id": "ENG-04",
@@ -425,7 +425,7 @@
       "result": "Pass",
       "environment": "Env C unaddressed / start_frame>50 rejected",
       "source": "tests/test_engines.py::test_eng_04_pocketsphinx_wake_word_gate",
-      "duration_s": 0.3252,
+      "duration_s": 0.3092,
       "notes": "Verified automatically (Env C unaddressed / start_frame>50 rejected)."
     },
     {
@@ -436,7 +436,7 @@
       "result": "Pass",
       "environment": "Env B & C empty/silence/noise -> empty uncertain",
       "source": "tests/test_engines.py::test_eng_05_empty_and_noise_no_hypothesis",
-      "duration_s": 0.8293,
+      "duration_s": 0.7582,
       "notes": "Verified automatically (Env B & C empty/silence/noise -> empty uncertain)."
     },
     {
@@ -447,7 +447,7 @@
       "result": "Pass",
       "environment": "Env B conf<0.5, [unk], and noisy PCM",
       "source": "tests/test_engines.py::test_eng_06_vosk_uncertain_threshold",
-      "duration_s": 6.5298,
+      "duration_s": 5.1147,
       "notes": "Verified automatically (Env B conf<0.5, [unk], and noisy PCM)."
     },
     {
@@ -469,7 +469,7 @@
       "result": "Pass",
       "environment": "Env B & C 16 kHz mono int16 LE PCM",
       "source": "tests/test_engines.py::test_eng_08_pcm_format_compatibility",
-      "duration_s": 32.8067,
+      "duration_s": 25.5813,
       "notes": "Verified automatically (Env B & C 16 kHz mono int16 LE PCM)."
     },
     {
@@ -986,7 +986,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_setup_controls_and_guide",
-      "duration_s": 1.2624,
+      "duration_s": 1.3295,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -997,7 +997,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_setup_controls_and_guide",
-      "duration_s": 1.2624,
+      "duration_s": 1.3295,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1008,7 +1008,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_setup_controls_and_guide",
-      "duration_s": 1.2624,
+      "duration_s": 1.3295,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1019,7 +1019,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_04_browser_option_disabled_when_unsupported",
-      "duration_s": 1.0974,
+      "duration_s": 1.1047,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1030,7 +1030,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_setup_controls_and_guide",
-      "duration_s": 1.2624,
+      "duration_s": 1.3295,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1041,7 +1041,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_notes_toggle_review_and_reset",
-      "duration_s": 1.3963,
+      "duration_s": 1.3493,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1052,7 +1052,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_notes_toggle_review_and_reset",
-      "duration_s": 1.3963,
+      "duration_s": 1.3493,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1063,7 +1063,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_setup_controls_and_guide",
-      "duration_s": 1.2624,
+      "duration_s": 1.3295,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1074,7 +1074,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_09_and_31_media_guard_and_annotations_failure",
-      "duration_s": 1.2207,
+      "duration_s": 16.3117,
       "notes": "Intentional architectural boundary preserved: button is `disabled={!mediaReady}` before rehearsal video loads; when `mediaReady && !ann` (annotations blocked/loading), clicking Arm shows `'Wait for the rehearsal clip and markers to load.'`."
     },
     {
@@ -1085,7 +1085,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium fake mic (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_10_to_15_local_microphone_lifecycle",
-      "duration_s": 18.6596,
+      "duration_s": 3.4634,
       "notes": "Verified automatically (Playwright Chromium fake mic (Env B))."
     },
     {
@@ -1096,7 +1096,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium mock (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_10_to_15_local_microphone_lifecycle",
-      "duration_s": 18.6596,
+      "duration_s": 3.4634,
       "notes": "Verified automatically (Playwright Chromium mock (Env B))."
     },
     {
@@ -1107,7 +1107,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_10_to_15_local_microphone_lifecycle",
-      "duration_s": 18.6596,
+      "duration_s": 3.4634,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1118,7 +1118,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_10_to_15_local_microphone_lifecycle",
-      "duration_s": 18.6596,
+      "duration_s": 3.4634,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1129,7 +1129,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium fake mic (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_10_to_15_local_microphone_lifecycle",
-      "duration_s": 18.6596,
+      "duration_s": 3.4634,
       "notes": "Verified automatically (Playwright Chromium fake mic (Env B))."
     },
     {
@@ -1140,7 +1140,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium local track drop + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_15_and_16_local_vad_and_mid_procedure_disconnect",
-      "duration_s": 14.8491,
+      "duration_s": 14.3829,
       "notes": "Verified automatically (Playwright Chromium local track drop + Node unit)."
     },
     {
@@ -1151,7 +1151,7 @@
       "result": "Pass",
       "environment": "Playwright AudioWorklet + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_15_and_16_local_vad_and_mid_procedure_disconnect",
-      "duration_s": 14.8491,
+      "duration_s": 14.3829,
       "notes": "Verified automatically (Playwright AudioWorklet + Node unit)."
     },
     {
@@ -1162,7 +1162,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_spk_01_03_04_browser_synthesis_interrupt_and_mute",
-      "duration_s": 2.4266,
+      "duration_s": 2.3862,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1173,7 +1173,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium mock (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_18_to_22_browser_voice_mode",
-      "duration_s": 2.2976,
+      "duration_s": 2.2997,
       "notes": "Verified automatically (Playwright Chromium mock (Env B))."
     },
     {
@@ -1184,7 +1184,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_18_to_22_browser_voice_mode",
-      "duration_s": 2.2976,
+      "duration_s": 2.2997,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1195,7 +1195,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_18_to_22_browser_voice_mode",
-      "duration_s": 2.2976,
+      "duration_s": 2.2997,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1206,7 +1206,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_18_to_22_browser_voice_mode",
-      "duration_s": 2.2976,
+      "duration_s": 2.2997,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1217,7 +1217,7 @@
       "result": "Pass",
       "environment": "Playwright + Node unit",
       "source": "tests/test_ui_playwright.py::test_ui_18_to_22_browser_voice_mode",
-      "duration_s": 2.2976,
+      "duration_s": 2.2997,
       "notes": "Verified automatically (Playwright + Node unit)."
     },
     {
@@ -1228,7 +1228,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_23_to_26_scripted_replay_controls",
-      "duration_s": 1.5177,
+      "duration_s": 1.6749,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1239,7 +1239,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_23_to_26_scripted_replay_controls",
-      "duration_s": 1.5177,
+      "duration_s": 1.6749,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1250,7 +1250,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_23_to_26_scripted_replay_controls",
-      "duration_s": 1.5177,
+      "duration_s": 1.6749,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1261,7 +1261,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_23_to_26_scripted_replay_controls",
-      "duration_s": 1.5177,
+      "duration_s": 1.6749,
       "notes": "Verified `reset()`/`choose()` reset replay step to 0; architectural boundary documented: no mid-Procedure reset button exists (reset occurs via Setup selectors or Closed `'Set up another case'`)."
     },
     {
@@ -1272,7 +1272,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1283,7 +1283,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1294,7 +1294,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1305,7 +1305,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_30_media_load_failure",
-      "duration_s": 1.1207,
+      "duration_s": 1.11,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1316,7 +1316,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_09_and_31_media_guard_and_annotations_failure",
-      "duration_s": 1.2207,
+      "duration_s": 16.3117,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1327,7 +1327,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1338,7 +1338,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1349,7 +1349,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1360,7 +1360,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1371,7 +1371,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1382,7 +1382,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1393,7 +1393,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1404,7 +1404,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_notes_toggle_review_and_reset",
-      "duration_s": 1.3963,
+      "duration_s": 1.3493,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1415,7 +1415,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_notes_toggle_review_and_reset",
-      "duration_s": 1.3963,
+      "duration_s": 1.3493,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1426,7 +1426,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_notes_toggle_review_and_reset",
-      "duration_s": 1.3963,
+      "duration_s": 1.3493,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1437,7 +1437,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_notes_toggle_review_and_reset",
-      "duration_s": 1.3963,
+      "duration_s": 1.3493,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1448,7 +1448,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_43_readback_unavailable_notice",
-      "duration_s": 1.2298,
+      "duration_s": 1.1786,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1459,7 +1459,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium mock voice (Env B)",
       "source": "tests/test_ui_playwright.py::test_spk_01_03_04_browser_synthesis_interrupt_and_mute",
-      "duration_s": 2.4266,
+      "duration_s": 2.3862,
       "notes": "Verified automatically (Playwright Chromium mock voice (Env B))."
     },
     {
@@ -1470,7 +1470,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium against Docker Env A",
       "source": "tests/test_ui_playwright.py::test_spk_02_fallback_to_server_tts_docker",
-      "duration_s": 16.5205,
+      "duration_s": 16.2467,
       "notes": "Verified automatically (Playwright Chromium against Docker Env A)."
     },
     {
@@ -1481,7 +1481,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_spk_01_03_04_browser_synthesis_interrupt_and_mute",
-      "duration_s": 2.4266,
+      "duration_s": 2.3862,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1492,7 +1492,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_spk_01_03_04_browser_synthesis_interrupt_and_mute",
-      "duration_s": 2.4266,
+      "duration_s": 2.3862,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1503,8 +1503,8 @@
       "result": "Automated Proxy + Manual Sign-off",
       "environment": "Playwright isolated network proxy on Docker Env A + manual Wi-Fi off sign-off",
       "source": "tests/test_ui_playwright.py::test_x_01_fully_offline_zero_external_requests",
-      "duration_s": 16.4128,
-      "notes": "Automated Proxy + Manual Sign-off: Docker Env A verified with Playwright blocking all non-localhost origins (`external_urls == []`); host Wi-Fi disconnect awaits final manual check."
+      "duration_s": 32.4997,
+      "notes": "Automated Proxy + Manual Sign-off: Docker Env A verified in both `replay` mode and `local` voice mode (fake mic + localhost `/api/health` & `/api/recognize`) with Playwright blocking all non-localhost origins (`external_urls == []`); host Wi-Fi disconnect awaits final manual check."
     },
     {
       "id": "X-02",
@@ -1514,7 +1514,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium reload & storage check (Env B)",
       "source": "tests/test_ui_playwright.py::test_x_02_to_07_privacy_storage_and_cdp_a11y",
-      "duration_s": 1.9397,
+      "duration_s": 1.8482,
       "notes": "Verified automatically (Playwright Chromium reload & storage check (Env B))."
     },
     {
@@ -1525,7 +1525,7 @@
       "result": "Pass",
       "environment": "Playwright storage + API-22 FS check",
       "source": "tests/test_ui_playwright.py::test_x_02_to_07_privacy_storage_and_cdp_a11y",
-      "duration_s": 1.9397,
+      "duration_s": 1.8482,
       "notes": "Verified automatically (Playwright storage + API-22 FS check)."
     },
     {
@@ -1536,7 +1536,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_x_02_to_07_privacy_storage_and_cdp_a11y",
-      "duration_s": 1.9397,
+      "duration_s": 1.8482,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1547,7 +1547,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_x_02_to_07_privacy_storage_and_cdp_a11y",
-      "duration_s": 1.9397,
+      "duration_s": 1.8482,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1558,7 +1558,7 @@
       "result": "Pass",
       "environment": "Playwright + Chromium CDP `Accessibility.getFullAXTree`",
       "source": "tests/test_ui_playwright.py::test_x_02_to_07_privacy_storage_and_cdp_a11y",
-      "duration_s": 1.9397,
+      "duration_s": 1.8482,
       "notes": "Verified via Playwright DOM + Chromium CDP `Accessibility.getFullAXTree` (`role='status'`, `live='polite'`). Note: `chrome-devtools-mcp` was not registered in host MCP config, so CDP was driven directly via Playwright."
     },
     {
@@ -1569,7 +1569,7 @@
       "result": "Pass",
       "environment": "Playwright + Chromium CDP `Accessibility.getFullAXTree`",
       "source": "tests/test_ui_playwright.py::test_x_02_to_07_privacy_storage_and_cdp_a11y",
-      "duration_s": 1.9397,
+      "duration_s": 1.8482,
       "notes": "Verified via Playwright DOM + Chromium CDP `Accessibility.getFullAXTree` + `chrome-devtools-plugin` a11y audit checks (0 orphaned inputs, valid `lang`, `title`, ARIA labels, `aria-expanded`, `role='alert'`)."
     },
     {
@@ -1580,7 +1580,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1591,7 +1591,7 @@
       "result": "Pass",
       "environment": "Playwright Chromium (Env B)",
       "source": "tests/test_ui_playwright.py::test_ui_monitor_overlay_cards_and_stages",
-      "duration_s": 2.1374,
+      "duration_s": 2.1674,
       "notes": "Verified automatically (Playwright Chromium (Env B))."
     },
     {
@@ -1602,7 +1602,7 @@
       "result": "Automated Proxy + Manual Sign-off",
       "environment": "Playwright fake-mic WAV + espeak-ng in Docker Env A + manual mic sign-off",
       "source": "tests/test_e2e.py::test_e2e_01_cold_docker_full_voice_loop",
-      "duration_s": 91.9112,
+      "duration_s": 91.278,
       "notes": "Automated Proxy + Manual Sign-off: Full 11-utterance SAPI fake-mic WAV workflow + `espeak-ng` read-back completed in fresh Docker Env A with mic tracks released; live human mic + ambient noise awaits manual sign-off."
     },
     {
@@ -1613,7 +1613,7 @@
       "result": "Pass",
       "environment": "Playwright real-time Scripted replay (Env B)",
       "source": "tests/test_e2e.py::test_e2e_02_mic_free_guided_replay",
-      "duration_s": 40.0117,
+      "duration_s": 39.6216,
       "notes": "Verified automatically (Playwright real-time Scripted replay (Env B))."
     },
     {
@@ -1624,7 +1624,7 @@
       "result": "Automated Proxy + Manual Sign-off",
       "environment": "Playwright fake-mic mumble + unplug + recovery.py + manual sign-off",
       "source": "tests/test_e2e.py::test_e2e_03_error_recovery_mumble_and_mic_disconnect",
-      "duration_s": 22.0831,
+      "duration_s": 19.4804,
       "notes": "Automated Proxy + Manual Sign-off: Verified mumbled noisy speech rejection, local `MediaStreamTrack.onended` disconnect recovery, and `recovery.py` adapter fault injection; physical USB mic unplug awaits manual sign-off."
     },
     {
@@ -1635,7 +1635,7 @@
       "result": "Pass",
       "environment": "Docker Env A (`test_deploy_docker.py`) & Host Env B/C (`test_e2e.py`)",
       "source": "tests/test_deploy_docker.py::test_dep_09_and_e2e_04_voice_engine_switch",
-      "duration_s": 13.2635,
+      "duration_s": 12.9493,
       "notes": "Verified automatically (Docker Env A (`test_deploy_docker.py`) & Host Env B/C (`test_e2e.py`))."
     }
   ]

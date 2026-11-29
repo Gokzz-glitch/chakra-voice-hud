@@ -364,11 +364,15 @@ test('[ST-45] Closed phase is strictly terminal', () => {
 });
 
 test('[ST-46] Transcript log retains last 40 entries when 45+ commands run', () => {
-  let s = start(); // 1 entry
-  for (let i = 1; i <= 45; i++) {
+  let s = start(); // 1 entry: 'Chakra, start procedure'
+  for (let i = 1; i <= 44; i++) {
     s = say(s, i % 2 === 0 ? 'overlay off' : 'overlay on');
   }
+  s = say(s, 'hide history'); // 46th command
   assert.equal(s.log.length, 40);
+  assert.notEqual(s.log[0].text, 'Chakra, start procedure');
+  assert.equal(s.log.some((entry) => entry.text === 'Chakra, start procedure'), false);
+  assert.equal(s.log[39].text, 'Chakra, hide history');
   assert.match(report(s), /No confirmed findings or notes/);
   assert.equal(stamp(6.25), '00:06.2');
   assert.equal(stamp(30), '00:30.0');

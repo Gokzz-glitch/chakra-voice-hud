@@ -61,22 +61,42 @@ def test_eng_01_vosk_free_form(pcm_fixtures, tmp_path, record_property):
 
     # Vosk-OOV HUD domain commands must not produce confident hallucinations
     oov_checks = [
-        ("eng01_cecum", "Chakra mark this frame cecum five millimeters", "cecum"),
-        ("eng01_sigmoid", "Chakra mark this frame sigmoid colon eight millimeters", "sigmoid colon"),
-        ("eng01_bookmark", "Chakra bookmark frame rectum four millimeters", "bookmark frame"),
-        ("eng01_pichla", "Chakra pichla report dikhao", "chakra pichla report dikhao"),
-        ("eng01_aaru", "Chakra mark this frame ascending colon aaru millimeters", "aaru"),
+        ("eng01_cecum", "Chakra mark this frame cecum five millimeters", ("cecum",)),
+        ("eng01_sigmoid", "Chakra mark this frame sigmoid colon eight millimeters", ("sigmoid colon",)),
+        ("eng01_bookmark", "Chakra bookmark frame rectum four millimeters", ("bookmark frame",)),
+        ("eng01_pichla", "Chakra pichla report dikhao", ("chakra pichla report dikhao",)),
+        ("eng01_aaru", "Chakra mark this frame ascending colon aaru millimeters", ("aaru",)),
+        ("eng01_chhe_mm", "Chakra mark this frame ascending colon chhe millimeters", ("chhe",)),
+        ("eng01_chhe_nomm", "Chakra mark this frame ascending colon chhe", ("chhe",)),
+        ("eng01_aaru_nomm", "Chakra mark this frame ascending colon aaru", ("aaru", "chhe")),
     ]
-    for stem, phrase, expected_sub in oov_checks:
+    for stem, phrase, expected_subs in oov_checks:
         pcm = synthesize_sapi_pcm(phrase, tmp_path, stem=stem)
         res = commands.recognize_vosk(pcm)
-        assert expected_sub in res["text"], (phrase, res)
+        assert any(sub in res["text"] for sub in expected_subs), (phrase, res)
         assert res["uncertain"] is False, (phrase, res)
+
+    # Legitimate missing-size mark command must remain confident and not hallucinate a size
+    colon_nosize_pcm = synthesize_sapi_pcm("Chakra mark this frame ascending colon", tmp_path, stem="eng01_colon_nosize")
+    assert commands.recognize_vosk(colon_nosize_pcm) == {
+        "text": "chakra mark this frame ascending colon",
+        "uncertain": False,
+    }
 
     # Free-form out-of-grammar stays on Vosk path (does not trigger OOV PocketSphinx fallback)
     hello_pcm = synthesize_sapi_pcm("Chakra hello world", tmp_path, stem="eng01_hello")
     hello_res = commands.recognize_vosk(hello_pcm)
     assert "overlay" not in hello_res["text"], hello_res
+
+    weather_pcm = synthesize_sapi_pcm("Chakra what is the weather today", tmp_path, stem="eng01_weather")
+    weather_res = commands.recognize_vosk(weather_pcm)
+    assert "mark this frame" not in weather_res["text"] and "chhe" not in weather_res["text"], weather_res
+    assert weather_res["uncertain"] is True, weather_res
+
+    how_pcm = synthesize_sapi_pcm("Chakra how are you doing", tmp_path, stem="eng01_how")
+    how_res = commands.recognize_vosk(how_pcm)
+    assert "show history" not in how_res["text"], how_res
+    assert how_res["uncertain"] is True, how_res
 
 
 @pytest.mark.test_ids("ENG-02")
@@ -102,6 +122,21 @@ def test_eng_03_vosk_wake_word_gate(pcm_fixtures, tmp_path):
 
     delayed_pcm = prepend_silence(pcm_fixtures["start"].read_bytes(), 800)
     assert commands.recognize_vosk(delayed_pcm) == {"text": "", "uncertain": True}
+
+    # Brief leading silence (< 500ms) must still pass
+    brief_sil_pcm = prepend_silence(pcm_fixtures["start"].read_bytes(), 300)
+    assert commands.recognize_vosk(brief_sil_pcm) == {"text": "chakra start procedure", "uncertain": False}
+
+    # Leading speech before 'chakra' (even when wake start_frame <= 50) must be rejected
+    for stem, phrase in (
+        ("eng03_not_chakra", "Not chakra confirm close"),
+        ("eng03_please_chakra", "Please Chakra confirm finding"),
+        ("eng03_um_chakra", "um Chakra start procedure"),
+        ("eng03_hey_chakra", "Hey Chakra start procedure"),
+    ):
+        pcm = synthesize_sapi_pcm(phrase, tmp_path, stem=stem)
+        res = commands.recognize_vosk(pcm)
+        assert res == {"text": "", "uncertain": True}, (phrase, res)
 
 
 @pytest.mark.test_ids("ENG-04")

@@ -45,7 +45,9 @@ def recognize(engine, audio):
 
 
 # --- Vosk free-form Indian-English recognizer (local, offline, zero-key) ---
+import array as _array
 import json as _json
+import math as _math
 from pathlib import Path as _Path
 _VOSK_MODEL = None
 def vosk_model():
@@ -78,8 +80,6 @@ _VOSK_OOV_KWS = (
     ("bookmark", 1e-5),
     ("pichla", 1e-5),
     ("report dikhao", 1e-5),
-    ("aaru", 1e-5),
-    ("chhe", 1e-5),
 )
 
 _VOSK_NUMBERS = frozenset({
@@ -87,6 +87,15 @@ _VOSK_NUMBERS = frozenset({
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
     "eighteen", "nineteen", "twenty",
 })
+
+
+def _pcm_rms(raw: bytes) -> float:
+    n = len(raw) // 2
+    if n <= 0:
+        return 0.0
+    samples = _array.array("h")
+    samples.frombytes(raw[: n * 2])
+    return _math.sqrt(sum(s * s for s in samples) / n)
 
 
 def _kws_match(audio, phrase, threshold):
@@ -121,6 +130,20 @@ def recognize_vosk(audio):
     sub = raw[wake[0].end_frame * 320:]
     if len(sub) < 320:
         return {"text": "", "uncertain": True}
+
+    if wake[0].start_frame > 0:
+        pre_wake = raw[:wake[0].start_frame * 320]
+        if len(pre_wake) >= 320:
+            pre_rms = _pcm_rms(pre_wake)
+            if pre_rms > 250.0:
+                pre_rec = KaldiRecognizer(vosk_model(), 16000)
+                pre_rec.AcceptWaveform(pre_wake)
+                pre_text = (_json.loads(pre_rec.FinalResult()).get("text") or "").strip()
+                if any(t != "[unk]" for t in pre_text.split()):
+                    return {"text": "", "uncertain": True}
+                sub_rms = _pcm_rms(sub)
+                if pre_rms >= 1000.0 or (sub_rms > 0.0 and pre_rms >= 0.45 * sub_rms and pre_rms >= 400.0):
+                    return {"text": "", "uncertain": True}
 
     note_payload = None
     note_kw = _kws_match(raw, "chakra note", 1e-5)
@@ -178,13 +201,20 @@ def recognize_vosk(audio):
         toks[i] == "show" and (i + 1 >= len(toks) or toks[i + 1] != "history")
         for i in range(len(toks))
     )
-    dangling_size = toks[-1] in ("size", "to", "or", "and")
-    if missing_num or bad_show or dangling_size:
+    dangling_size = toks[-1] in ("size", "to", "or", "and") or (
+        toks[-1] == "[unk]" and len(toks) >= 2 and toks[-2] in ("size", "to", "or", "and")
+    )
+    dangling_site = toks[0] in ("mark", "capture", "bookmark") and (
+        toks[-1] in ("colon", "rectum", "cecum")
+        or (toks[-1] == "[unk]" and len(toks) >= 2 and toks[-2] in ("colon", "rectum", "cecum"))
+    )
+    if missing_num or bad_show or dangling_size or dangling_site:
         ps_res = recognize(decoder(), raw)
         ps_toks = ps_res["text"].split()
         if "aaru" in ps_toks or "chhe" in ps_toks:
             return ps_res
-        return {"text": f"chakra {' '.join(toks)}", "uncertain": True}
+        if missing_num or bad_show or dangling_size:
+            return {"text": f"chakra {' '.join(toks)}", "uncertain": True}
 
     uncertain = ("[unk]" in toks) or any(w.get("conf", 1.0) < 0.5 for w in words)
     return {"text": f"chakra {' '.join(toks)}", "uncertain": uncertain}
